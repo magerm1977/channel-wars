@@ -28,7 +28,11 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
     <html lang="en" className={`${sans.variable} ${display.variable} h-full`}>
       <body className="flex min-h-full flex-col bg-[#070605] text-[#e8e0d0] antialiased">

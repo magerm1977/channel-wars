@@ -48,6 +48,7 @@ describe("Channel Wars interactions", () => {
     await user.click(screen.getByTestId("dial-42"));
     expect(screen.getByTestId("crt-channel").textContent).toContain("CH 42");
     expect(screen.getByTestId("crt-identity").textContent).toContain("THE ANSWER");
+    expect(screen.getByTestId("dial-42").textContent).toContain("THE ANSWER");
     expect(screen.getByTestId("claim-cta").textContent).toContain("CLAIM THIS CHANNEL");
     expect(screen.getByTestId("claim-cta").textContent).toContain("$5");
   });

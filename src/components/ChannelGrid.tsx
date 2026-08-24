@@ -40,11 +40,11 @@ export function ChannelGrid({ channels, active, onSelect }: Props) {
                 CH{channel.number}
               </div>
               <div className="truncate text-[9px] tracking-wide text-[#8a8173]">
-                {channel.owner ? channel.owner.name : "NO SIGNAL"}
+                {channel.identity}
               </div>
               {channel.owner ? (
-                <div className="text-[9px] text-[#5dff7a]">
-                  {formatUsdFromCents(channel.currentValueCents)}
+                <div className="truncate text-[9px] text-[#5dff7a]">
+                  {channel.owner.name} · {formatUsdFromCents(channel.currentValueCents)}
                 </div>
               ) : (
                 <div className="h-1 w-full bg-[repeating-linear-gradient(90deg,#333_0_2px,transparent_2px_4px)] opacity-60" />
