@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { PublicChannel } from "@/lib/types";
 import { formatUsdFromCents } from "@/lib/pricing";
 import { brandInitials } from "@/lib/standings";
@@ -11,11 +11,9 @@ type Props = {
 };
 
 export function BroadcastScreen({ channel, tuning }: Props) {
-  const [logoFailed, setLogoFailed] = useState(false);
-
-  useEffect(() => {
-    setLogoFailed(false);
-  }, [channel.number, channel.owner?.logoUrl]);
+  const logoKey = `${channel.number}:${channel.owner?.logoUrl ?? ""}`;
+  const [failedLogoKey, setFailedLogoKey] = useState<string | null>(null);
+  const logoFailed = failedLogoKey === logoKey;
 
   if (tuning) {
     return (
@@ -53,7 +51,7 @@ export function BroadcastScreen({ channel, tuning }: Props) {
               data-testid="crt-logo"
               src={owner.logoUrl}
               alt={`${owner.name} logo`}
-              onError={() => setLogoFailed(true)}
+              onError={() => setFailedLogoKey(logoKey)}
               className="mt-1.5 max-h-14 max-w-[42%] object-contain sm:max-h-16"
             />
           ) : (
