@@ -1,0 +1,332 @@
+.scene {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 8px;
+  perspective: 1200px;
+}
+
+.housing {
+  position: relative;
+  background:
+    linear-gradient(180deg, #2c261f 0%, #16130f 18%, #0e0c0a 70%, #090807 100%);
+  border-radius: 28px 28px 22px 22px;
+  padding: 18px 16px 16px;
+  box-shadow:
+    0 0 0 2px #3a3228,
+    0 0 0 6px #1a1612,
+    0 18px 0 #080706,
+    0 28px 40px rgba(0, 0, 0, 0.65),
+    inset 0 2px 0 rgba(255, 220, 160, 0.12),
+    inset 0 -8px 18px rgba(0, 0, 0, 0.55);
+}
+
+.housing::before {
+  content: "";
+  position: absolute;
+  inset: 8px 10px auto 10px;
+  height: 10px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent);
+  pointer-events: none;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: 1fr 92px;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.screenWell {
+  position: relative;
+  background: #050403;
+  border-radius: 42% / 18%;
+  padding: 18px 20px 22px;
+  box-shadow:
+    inset 0 0 0 10px #1b1713,
+    inset 0 0 0 14px #0a0908,
+    inset 0 20px 40px rgba(0, 0, 0, 0.85),
+    0 0 0 1px #000;
+}
+
+.glass {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  border-radius: 46% / 16%;
+  background: radial-gradient(ellipse at center, #10160f 0%, #050806 55%, #020302 100%);
+  box-shadow:
+    inset 0 0 60px rgba(0, 0, 0, 0.75),
+    inset 0 0 12px rgba(93, 255, 122, 0.08);
+  transform: scaleX(0.995) scaleY(1.01);
+}
+
+.glass.powerOn {
+  animation: crtOn 0.9s ease-out both;
+}
+
+.broadcast {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8% 10% 10%;
+  color: #d6ffd9;
+}
+
+.scanlines,
+.vignette,
+.glow,
+.noise,
+.reflection {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.scanlines {
+  z-index: 3;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.22) 0px,
+    rgba(0, 0, 0, 0.22) 1px,
+    transparent 2px,
+    transparent 3px
+  );
+  mix-blend-mode: multiply;
+  opacity: 0.45;
+}
+
+.vignette {
+  z-index: 4;
+  box-shadow: inset 0 0 80px 18px rgba(0, 0, 0, 0.72);
+  border-radius: inherit;
+}
+
+.glow {
+  z-index: 0;
+  background: radial-gradient(circle at 50% 45%, rgba(93, 255, 122, 0.16), transparent 55%);
+}
+
+.noise {
+  z-index: 2;
+  opacity: 0.09;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: staticShift 0.18s steps(2) infinite;
+}
+
+.noise.heavy {
+  opacity: 0.42;
+  mix-blend-mode: screen;
+}
+
+.reflection {
+  z-index: 5;
+  background: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.03) 28%,
+    transparent 46%
+  );
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0 4px;
+}
+
+.led {
+  width: 100%;
+  background: #050403;
+  border: 2px solid #3a3228;
+  border-radius: 4px;
+  color: #e8a317;
+  font-family: var(--font-share-tech), monospace;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-align: center;
+  padding: 6px 2px;
+  text-shadow: 0 0 8px #e8a317;
+  box-shadow: inset 0 0 10px #000;
+}
+
+.knob {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 0;
+  cursor: pointer;
+  background:
+    conic-gradient(from 0deg, #3a332b, #1a1713, #4a4034, #1a1713, #3a332b);
+  box-shadow:
+    0 4px 0 #090807,
+    inset 0 2px 2px rgba(255, 220, 170, 0.18);
+  color: #e8a317;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.knob:hover,
+.knob:focus-visible {
+  filter: brightness(1.12);
+}
+
+.knobMarker {
+  width: 4px;
+  height: 12px;
+  background: #e8a317;
+  margin: 0 auto 10px;
+  border-radius: 1px;
+}
+
+.power {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #5dff7a;
+  box-shadow: 0 0 8px #5dff7a;
+}
+
+.deck {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 0 8px 4px;
+}
+
+.speaker {
+  height: 28px;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      #0c0b09 0 3px,
+      #2a241c 3px 5px
+    );
+  box-shadow: inset 0 0 8px #000;
+}
+
+.badge {
+  text-align: center;
+  min-width: 168px;
+  padding: 7px 12px 8px;
+  border-radius: 3px;
+  background:
+    linear-gradient(180deg, #2c261c 0%, #16130f 52%, #100e0b 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 228, 176, 0.22),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.55),
+    0 1px 0 #3a3228;
+}
+
+.badgeName,
+.badgeName {
+  font-family: var(--font-share-tech), monospace;
+  color: #e4d2a8;
+  letter-spacing: 0.22em;
+  font-size: 13px;
+  text-transform: uppercase;
+  text-shadow: 0 1px 0 #000;
+}
+
+.badgeMeta,
+.badgeMeta {
+  color: #9a6a12;
+  font-size: 8px;
+  letter-spacing: 0.28em;
+  margin-top: 3px;
+  text-transform: uppercase;
+}
+
+.badgeSwap .badgeName,
+.glitch .badgeName,
+.glitch .badgeName {
+  animation: brandGlitch 0.7s steps(2);
+}
+
+@keyframes crtOn {
+  0% {
+    transform: scaleX(0.02) scaleY(0.001);
+    filter: brightness(8);
+  }
+  18% {
+    transform: scaleX(0.9) scaleY(0.04);
+    filter: brightness(4);
+  }
+  42% {
+    transform: scaleX(1) scaleY(1);
+    filter: brightness(1.8);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+@keyframes staticShift {
+  0% {
+    transform: translate(0, 0);
+  }
+  100% {
+    transform: translate(-8%, 6%);
+  }
+}
+
+@keyframes brandGlitch {
+  0%,
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  20% {
+    opacity: 0.3;
+    transform: translateX(2px);
+    filter: contrast(2);
+  }
+  40% {
+    opacity: 1;
+    transform: translateX(-3px);
+  }
+  60% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .noise,
+  .glass.powerOn,
+  .glitch .badgeName {
+    animation: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .body {
+    grid-template-columns: 1fr;
+  }
+
+  .controls {
+    flex-direction: row;
+    justify-content: space-around;
+    padding: 8px 4px 0;
+  }
+
+  .screenWell {
+    border-radius: 18% / 14%;
+    padding: 14px;
+  }
+
+  .glass {
+    border-radius: 16% / 12%;
+  }
+}

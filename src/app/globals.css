@@ -1,26 +1,84 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #070605;
+  --bg-raised: #12100e;
+  --plastic: #1a1612;
+  --plastic-hi: #2a241c;
+  --amber: #e8a317;
+  --amber-dim: #8a5d0a;
+  --phosphor: #5dff7a;
+  --phosphor-dim: #1e8a38;
+  --crt-black: #050403;
+  --danger: #ff5a3c;
+  --text: #e8e0d0;
+  --muted: #8a8173;
+  --font-sans: var(--font-ibm-plex-sans);
+  --font-display: var(--font-share-tech);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-amber: var(--amber);
+  --color-phosphor: var(--phosphor);
+  --font-sans: var(--font-ibm-plex-sans);
+  --font-mono: var(--font-share-tech);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100%;
+  overflow-x: hidden;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-ibm-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  background-image:
+    radial-gradient(ellipse at top, rgba(232, 163, 23, 0.06), transparent 45%),
+    radial-gradient(ellipse at bottom, rgba(93, 255, 122, 0.04), transparent 40%);
+}
+
+::selection {
+  background: rgba(232, 163, 23, 0.35);
+  color: #fff7e0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 3px;
+}
+
+.display {
+  font-family: var(--font-share-tech), ui-monospace, monospace;
+  letter-spacing: 0.08em;
+}
+
+.on-air-dot {
+  display: inline-block;
+  animation: onAirPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes onAirPulse {
+  0%,
+  100% {
+    opacity: 1;
+    text-shadow: 0 0 6px #5dff7a;
+  }
+  50% {
+    opacity: 0.4;
+    text-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -1,0 +1,127 @@
+import { describe, expect, it, vi } from "vitest";
+import { wrapChannelNumber, nextChannelNumber, previousChannelNumber, channelFromPathname } from "./channel-tune";
+import { validateClaimForm } from "./claim-form";
+import { getChannelIdentity } from "./channel-identities";
+import { formatUsdFromCents, FIRST_CLAIM_CENTS } from "./pricing";
+import {
+  CHECKOUT_UNAVAILABLE_MESSAGE,
+  demoPurchasesEnabled,
+  demoWebsiteRedirect,
+  buildDevNetwork,
+  devShowcaseEnabled,
+} from "./dev-fixtures";
+import { emptyPublicState } from "./empty-state";
+
+describe("channel surfing", () => {
+  it("selects CH42", () => {
+    expect(wrapChannelNumber(42)).toBe(42);
+    expect(getChannelIdentity(42)).toBe("THE ANSWER");
+  });
+
+  it("CH+ increments and wraps 69 to 1", () => {
+    expect(nextChannelNumber(1)).toBe(2);
+    expect(nextChannelNumber(69)).toBe(1);
+  });
+
+  it("CH- decrements and wraps 1 to 69", () => {
+    expect(previousChannelNumber(2)).toBe(1);
+    expect(previousChannelNumber(1)).toBe(69);
+  });
+
+  it("deep link /channel/42 is CH42", () => {
+    expect(channelFromPathname("/channel/42")).toBe(42);
+  });
+
+  it("uses centralized identities", () => {
+    expect(getChannelIdentity(1)).toBe("THE ORIGINAL");
+    expect(getChannelIdentity(42)).toBe("THE ANSWER");
+    expect(getChannelIdentity(67)).toBe("SIX SEVEN");
+    expect(getChannelIdentity(68)).toBe("ALMOST NICE");
+    expect(getChannelIdentity(69)).toBe("NICE");
+  });
+
+  it("unclaimed claim price is $5", () => {
+    expect(FIRST_CLAIM_CENTS).toBe(500);
+    expect(formatUsdFromCents(FIRST_CLAIM_CENTS)).toBe("$5");
+  });
+});
+
+describe("claim form", () => {
+  const base = {
+    name: "ACME",
+    tagline: "AI tools for builders.",
+    websiteUrl: "https://acme.example",
+    xHandle: "@acme",
+    email: "ops@acme.example",
+    termsAccepted: true,
+    emailRequired: false,
+  };
+
+  it("accepts website or X", () => {
+    expect(validateClaimForm(base).ok).toBe(true);
+    expect(validateClaimForm({ ...base, websiteUrl: "", xHandle: "@acme" }).ok).toBe(true);
+    expect(validateClaimForm({ ...base, websiteUrl: "https://acme.example", xHandle: "" }).ok).toBe(true);
+  });
+
+  it("rejects invalid website", () => {
+    const result = validateClaimForm({ ...base, websiteUrl: "javascript:alert(1)" });
+    expect(result.ok).toBe(false);
+  });
+
+  it("requires website or X", () => {
+    const result = validateClaimForm({ ...base, websiteUrl: "", xHandle: "" });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.field).toBe("destination");
+  });
+
+  it("requires terms acknowledgement", () => {
+    const result = validateClaimForm({ ...base, termsAccepted: false });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.field).toBe("termsAccepted");
+  });
+
+  it("does not require email when checkout is disabled", () => {
+    const result = validateClaimForm({ ...base, email: "", emailRequired: false });
+    expect(result.ok).toBe(true);
+  });
+
+  it("requires email when checkout is enabled", () => {
+    const result = validateClaimForm({ ...base, email: "", emailRequired: true });
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe("development checkout guards", () => {
+  it("names the Stripe-unavailable state", () => {
+    expect(CHECKOUT_UNAVAILABLE_MESSAGE).toBe("CHECKOUT UNAVAILABLE — STRIPE NOT CONFIGURED");
+  });
+
+  it("cannot enable demo purchases in production", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("ENABLE_DEMO_PURCHASES", "true");
+    expect(demoPurchasesEnabled()).toBe(false);
+    vi.unstubAllEnvs();
+  });
+
+  it("only allows safe demo website hosts", () => {
+    expect(demoWebsiteRedirect("acme.example")).toBe("https://acme.example");
+    expect(demoWebsiteRedirect("javascript:alert(1)")).toBeNull();
+  });
+
+  it("keeps CH42 ads and CoachFrame TV branding separate", () => {
+    const state = buildDevNetwork(emptyPublicState());
+    const ch42 = state.channels.find((channel) => channel.number === 42);
+    expect(ch42?.owner?.name).toBe("SPARROWLAUNCH");
+    expect(state.leader?.broadcaster.name).toBe("COACHFRAME");
+    expect(state.leader?.channelsControlled).toBe(4);
+    expect(state.channels.find((channel) => channel.number === 1)?.owner).toBeNull();
+  });
+
+  it("never enables the advertiser showcase in production", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("ENABLE_DEV_SHOWCASE", "true");
+    vi.stubEnv("DEMO_MODE", "true");
+    expect(devShowcaseEnabled()).toBe(false);
+    vi.unstubAllEnvs();
+  });
+});
