@@ -3,6 +3,7 @@ import { wrapChannelNumber, nextChannelNumber, previousChannelNumber, channelFro
 import { validateClaimForm } from "./claim-form";
 import { getChannelIdentity } from "./channel-identities";
 import { formatUsdFromCents, FIRST_CLAIM_CENTS } from "./pricing";
+import { resolvePublicAppUrl } from "./config";
 import {
   CHECKOUT_UNAVAILABLE_MESSAGE,
   demoPurchasesEnabled,
@@ -122,6 +123,19 @@ describe("development checkout guards", () => {
     vi.stubEnv("ENABLE_DEV_SHOWCASE", "true");
     vi.stubEnv("DEMO_MODE", "true");
     expect(devShowcaseEnabled()).toBe(false);
+    vi.unstubAllEnvs();
+  });
+});
+
+describe("public app URL", () => {
+  it("ignores a blank APP_URL during production builds", () => {
+    vi.stubEnv("APP_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    vi.stubEnv("VERCEL_URL", "");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+    vi.stubEnv("NODE_ENV", "production");
+    expect(() => new URL(resolvePublicAppUrl()).toString()).not.toThrow();
+    expect(resolvePublicAppUrl()).toBe("https://channelwars.lol");
     vi.unstubAllEnvs();
   });
 });

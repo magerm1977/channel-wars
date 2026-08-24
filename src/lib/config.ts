@@ -1,5 +1,27 @@
 function optional(name: string, fallback = ""): string {
-  return process.env[name] ?? fallback;
+  const value = process.env[name];
+  if (value === undefined || value.trim() === "") return fallback;
+  return value.trim();
+}
+
+function envText(name: string): string | undefined {
+  const value = process.env[name]?.trim();
+  return value ? value : undefined;
+}
+
+function toAbsoluteUrl(urlOrHost: string): string {
+  const trimmed = urlOrHost.trim().replace(/\/$/, "");
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+export function resolvePublicAppUrl(): string {
+  const explicit = envText("APP_URL") ?? envText("NEXT_PUBLIC_APP_URL");
+  if (explicit) return toAbsoluteUrl(explicit);
+  const vercel = envText("VERCEL_PROJECT_PRODUCTION_URL") ?? envText("VERCEL_URL");
+  if (vercel) return toAbsoluteUrl(vercel);
+  if (process.env.NODE_ENV === "production") return "https://channelwars.lol";
+  return "http://localhost:3000";
 }
 
 function required(name: string, fallback?: string): string {
@@ -48,7 +70,7 @@ export function appConfig() {
     intEnv("PUBLIC_STATE_TTL_SECONDS", 10),
   );
   return {
-    appUrl: optional("APP_URL", optional("NEXT_PUBLIC_APP_URL", "http://localhost:3000")),
+    appUrl: resolvePublicAppUrl(),
     publicStateTtlSeconds: publicCacheSeconds,
     supabaseUrl: optional("NEXT_PUBLIC_SUPABASE_URL"),
     supabaseAnonKey: optional("NEXT_PUBLIC_SUPABASE_ANON_KEY"),

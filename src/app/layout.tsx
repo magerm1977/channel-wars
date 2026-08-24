@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Sans, Share_Tech_Mono } from "next/font/google";
+import { resolvePublicAppUrl } from "@/lib/config";
 import "./globals.css";
 
 const sans = IBM_Plex_Sans({
@@ -15,7 +16,7 @@ const display = Share_Tech_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.APP_URL ?? "https://channelwars.lol"),
+  metadataBase: new URL(resolvePublicAppUrl()),
   title: "Channel Wars",
   description: "69 channels. One owner each. Claim a signal. Build your network. Declare war.",
   openGraph: {
