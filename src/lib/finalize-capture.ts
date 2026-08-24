@@ -1,5 +1,4 @@
 import { revalidatePath } from "next/cache";
-import { determineNetworkLeader } from "./ranking";
 import { nextCapturePriceCents } from "./pricing";
 import { invalidatePublicStateCache } from "./public-cache";
 import { getServiceClient } from "./supabase/admin";
@@ -45,7 +44,6 @@ export async function finalizePaidAttempt(params: {
   };
 
   if (result.status === "captured") {
-    await refreshNetworkLeader();
     invalidatePublicStateCache();
     revalidatePath("/");
     revalidatePath("/api/public-state");
@@ -55,48 +53,4 @@ export async function finalizePaidAttempt(params: {
   }
 
   return result;
-}
-
-async function refreshNetworkLeader() {
-  const supabase = getServiceClient();
-  const [{ data: channels }, { data: setting }] = await Promise.all([
-    supabase
-      .from("channels")
-      .select("owner_broadcaster_id, current_value_cents, last_captured_at")
-      .not("owner_broadcaster_id", "is", null),
-    supabase.from("app_settings").select("value").eq("key", "network_leader").maybeSingle(),
-  ]);
-
-  const previous =
-    (setting?.value as { broadcaster_id?: string | null } | null)?.broadcaster_id ?? null;
-  const { leader } = determineNetworkLeader(
-    (channels ?? []).map((row) => ({
-      ownerId: row.owner_broadcaster_id as string,
-      valueCents: row.current_value_cents,
-      lastCapturedAt: row.last_captured_at,
-    })),
-    previous,
-  );
-
-  const nextId = leader?.broadcasterId ?? null;
-  if (nextId === previous) return;
-
-  await supabase.from("app_settings").upsert({
-    key: "network_leader",
-    value: { broadcaster_id: nextId },
-    updated_at: new Date().toISOString(),
-  });
-
-  if (nextId) {
-    await supabase.from("channel_events").insert({
-      channel_id: (await supabase.from("channels").select("id").eq("number", 1).single()).data?.id,
-      event_type: "leader_change",
-      broadcaster_id: nextId,
-      previous_broadcaster_id: previous,
-      metadata: {
-        channels_controlled: leader?.channelsControlled,
-        total_value_cents: leader?.totalValueCents,
-      },
-    });
-  }
 }

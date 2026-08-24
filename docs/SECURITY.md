@@ -17,7 +17,17 @@
 
 ## RLS
 
-Anon/authenticated may read public channel/broadcaster/event/stats rows. They must not insert/update ownership, prices, events, payments, or settings. Service role bypasses RLS on the server.
+Enable RLS on every sensitive table. Anon and authenticated must not receive table `SELECT`/`INSERT`/`UPDATE`/`DELETE` on:
+
+`broadcasters`, `channels`, `channel_events`, `payment_attempts`, `processed_stripe_events`, `channel_stats`, `app_settings`, `blocked_domains`, `admin_audit`.
+
+Public reads go through `public_channels`, `public_broadcasters`, and `public_channel_events` only. Those views omit verified emails, Stripe IDs, IPs, user agents, terms records, and internal versions.
+
+`apply_capture` and `refresh_network_leader` are executable by `service_role` only. After a successful capture the database recalculates Network Leader; browsers cannot write `network_leader`.
+
+`channel_stats` has no public view. Analytics stay server-side.
+
+Raw table access from the browser must fail. Service role performs trusted writes.
 
 ## Uploads
 

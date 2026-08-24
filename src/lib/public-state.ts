@@ -105,19 +105,18 @@ export async function loadPublicState(): Promise<PublicState> {
       { data: eventRows },
     ] = await Promise.all([
       supabase
-        .from("channels")
+        .from("public_channels")
         .select(
           "number, identity, owner_broadcaster_id, original_broadcaster_id, current_value_cents, next_capture_price_cents, capture_count, first_claimed_at, last_captured_at, frozen",
         )
         .order("number"),
       supabase
-        .from("broadcasters")
-        .select("id, slug, name, tagline, website_url, x_handle, logo_url, status")
-        .eq("status", "active"),
+        .from("public_broadcasters")
+        .select("id, slug, name, tagline, website_url, x_handle, logo_url"),
       supabase.from("app_settings").select("key, value"),
       supabase
-        .from("channel_events")
-        .select("id, event_type, channel_id, created_at, amount_cents, channels(number)")
+        .from("public_channel_events")
+        .select("id, event_type, channel_number, created_at, amount_cents")
         .order("created_at", { ascending: false })
         .limit(8),
     ]);
@@ -127,7 +126,10 @@ export async function loadPublicState(): Promise<PublicState> {
     }
 
     const broadcasters = new Map(
-      (broadcasterRows ?? []).map((row) => [row.id, toPublicBroadcaster(row as BroadcasterRow)]),
+      (broadcasterRows ?? []).map((row) => [
+        row.id,
+        toPublicBroadcaster({ ...(row as BroadcasterRow), status: "active" }),
+      ]),
     );
 
     const settings = new Map(
@@ -238,7 +240,10 @@ export async function loadPublicState(): Promise<PublicState> {
         recentEvents: (eventRows ?? []).map((row: Record<string, unknown>) => ({
           id: String(row.id),
           type: String(row.event_type),
-          channelNumber: (row.channels as { number?: number } | null)?.number ?? null,
+          channelNumber:
+            typeof row.channel_number === "number"
+              ? row.channel_number
+              : Number(row.channel_number ?? NaN) || null,
           createdAt: String(row.created_at),
           headline: String(row.event_type).replaceAll("_", " ").toUpperCase(),
         })),

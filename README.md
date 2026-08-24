@@ -19,10 +19,10 @@ With `DEMO_MODE=true` (or no Supabase URL) the site renders all 69 channels as u
 
 ## Supabase
 
-1. Create a project.
-2. Run `supabase/migrations/001_init.sql` then `002_storage.sql` in the SQL editor.
-3. Confirm RLS is enabled. Anon/authenticated should only `SELECT` public views/columns.
-4. Create a public `logos` bucket if the storage migration did not.
+1. Create a project. Do not seed demo advertisers.
+2. Run `supabase/migrations/001_init.sql`, then `002_storage.sql`, in the SQL editor.
+3. Run `supabase/verify.sql`. Expect 69 unclaimed channels, no broadcasters, and anon limited to the public views.
+4. Anon/authenticated may `SELECT` `public_channels`, `public_broadcasters`, and `public_channel_events` only.
 
 ## Stripe
 

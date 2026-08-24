@@ -99,6 +99,16 @@ describe("ranking", () => {
     expect(leader?.broadcasterId).toBe("network");
     expect(leader?.channelsControlled).toBe(2);
   });
+
+  it("uses earliest standing then id when there is no incumbent", () => {
+    const { leader } = determineNetworkLeader([
+      { ownerId: "zeta", valueCents: 500, lastCapturedAt: "2026-01-02T00:00:00Z" },
+      { ownerId: "zeta", valueCents: 500, lastCapturedAt: "2026-01-03T00:00:00Z" },
+      { ownerId: "alpha", valueCents: 500, lastCapturedAt: "2026-01-01T00:00:00Z" },
+      { ownerId: "alpha", valueCents: 500, lastCapturedAt: "2026-01-04T00:00:00Z" },
+    ]);
+    expect(leader?.broadcasterId).toBe("zeta");
+  });
 });
 
 describe("atomic capture", () => {

@@ -1,5 +1,7 @@
 -- Channel Wars V1 schema
--- Sensitive writes are service-role only. Public clients get SELECT via views.
+-- Empty production: 69 unclaimed channels, no fake advertisers.
+-- Public clients may SELECT sanitized views only. Service role performs writes.
+-- apply_capture is the only ownership transition path.
 
 create extension if not exists "pgcrypto";
 
@@ -128,7 +130,7 @@ insert into app_settings (key, value) values
   ('network_leader', '{"broadcaster_id": null}'::jsonb)
 on conflict (key) do nothing;
 
--- Seed 69 empty channels. No fake advertisers.
+-- Keep in lockstep with src/lib/channel-identities.ts
 do $$
 declare
   identities text[] := array[
@@ -143,9 +145,15 @@ declare
   i int;
   cid uuid;
 begin
+  if array_length(identities, 1) <> 69 then
+    raise exception 'channel identity seed must contain 69 names';
+  end if;
   for i in 1..69 loop
-    insert into channels (number, identity, current_value_cents, next_capture_price_cents, capture_count, version)
-    values (i, identities[i], 0, 500, 0, 0)
+    insert into channels (
+      number, identity, owner_broadcaster_id, original_broadcaster_id,
+      current_value_cents, next_capture_price_cents, capture_count, version, frozen
+    )
+    values (i, identities[i], null, null, 0, 500, 0, 0, false)
     on conflict (number) do nothing
     returning id into cid;
     if cid is not null then
@@ -177,7 +185,102 @@ begin
 end;
 $$;
 
--- Atomic capture. Ownership changes only if version + price still match.
+-- Authoritative Network Leader. Browsers cannot write this key.
+-- Qualifying bar: 2+ channels. Then most channels, then highest combined value.
+-- True tie: keep incumbent, else earliest standing, else broadcaster id.
+create or replace function refresh_network_leader(p_event_channel_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_prev uuid;
+  v_next uuid;
+  v_top_channels int;
+  v_top_value bigint;
+begin
+  select nullif(value->>'broadcaster_id', '')::uuid
+    into v_prev
+    from app_settings
+    where key = 'network_leader';
+
+  select s.channels_controlled, s.total_value_cents
+    into v_top_channels, v_top_value
+  from (
+    select
+      owner_broadcaster_id,
+      count(*)::int as channels_controlled,
+      sum(current_value_cents)::bigint as total_value_cents
+    from channels
+    where owner_broadcaster_id is not null
+    group by owner_broadcaster_id
+    having count(*) >= 2
+    order by count(*) desc, sum(current_value_cents) desc, max(last_captured_at) asc nulls last, owner_broadcaster_id asc
+    limit 1
+  ) s;
+
+  if v_top_channels is null then
+    v_next := null;
+  else
+    select t.owner_broadcaster_id
+      into v_next
+    from (
+      select
+        owner_broadcaster_id,
+        count(*)::int as channels_controlled,
+        sum(current_value_cents)::bigint as total_value_cents
+      from channels
+      where owner_broadcaster_id is not null
+      group by owner_broadcaster_id
+      having count(*) >= 2
+    ) t
+    where t.channels_controlled = v_top_channels
+      and t.total_value_cents = v_top_value
+      and v_prev is not null
+      and t.owner_broadcaster_id = v_prev
+    limit 1;
+
+    if v_next is null then
+      select s.owner_broadcaster_id
+        into v_next
+      from (
+        select
+          owner_broadcaster_id,
+          count(*)::int as channels_controlled,
+          sum(current_value_cents)::bigint as total_value_cents
+        from channels
+        where owner_broadcaster_id is not null
+        group by owner_broadcaster_id
+        having count(*) >= 2
+        order by count(*) desc, sum(current_value_cents) desc, max(last_captured_at) asc nulls last, owner_broadcaster_id asc
+        limit 1
+      ) s;
+    end if;
+  end if;
+
+  if v_next is not distinct from v_prev then
+    return;
+  end if;
+
+  insert into app_settings (key, value, updated_at)
+  values ('network_leader', jsonb_build_object('broadcaster_id', v_next), now())
+  on conflict (key) do update
+    set value = excluded.value,
+        updated_at = now();
+
+  insert into channel_events (
+    channel_id, event_type, broadcaster_id, previous_broadcaster_id, metadata
+  ) values (
+    p_event_channel_id,
+    'leader_change',
+    v_next,
+    v_prev,
+    jsonb_build_object('source', 'apply_capture')
+  );
+end;
+$$;
+
 create or replace function apply_capture(
   p_attempt_id uuid,
   p_stripe_event_id text,
@@ -287,6 +390,8 @@ begin
     v_channel.version, v_channel.version + 1, v_attempt.terms_version
   );
 
+  perform refresh_network_leader(v_channel.id);
+
   return jsonb_build_object(
     'status', 'captured',
     'event_type', v_event_type,
@@ -298,28 +403,49 @@ begin
 end;
 $$;
 
-revoke all on function apply_capture(uuid, text, text, text, int) from public, anon, authenticated;
-revoke all on function increment_channel_stat(uuid, bigint, bigint, bigint, bigint) from public, anon, authenticated;
-
-create or replace view public_broadcasters as
-  select id, slug, name, tagline, website_url is not null as has_website,
-         x_handle, logo_url, created_at
+-- Views run as owner so anon can read sanitized columns without table SELECT.
+create or replace view public_broadcasters
+with (security_invoker = false) as
+  select
+    id,
+    slug,
+    name,
+    tagline,
+    website_url,
+    website_url is not null as has_website,
+    x_handle,
+    logo_url,
+    created_at
   from broadcasters
   where status = 'active';
 
-create or replace view public_channels as
+create or replace view public_channels
+with (security_invoker = false) as
   select
-    c.number,
-    c.identity,
-    c.owner_broadcaster_id,
-    c.original_broadcaster_id,
-    c.current_value_cents,
-    c.next_capture_price_cents,
-    c.capture_count,
-    c.first_claimed_at,
-    c.last_captured_at,
-    c.frozen
-  from channels c;
+    number,
+    identity,
+    owner_broadcaster_id,
+    original_broadcaster_id,
+    current_value_cents,
+    next_capture_price_cents,
+    capture_count,
+    first_claimed_at,
+    last_captured_at,
+    frozen
+  from channels;
+
+create or replace view public_channel_events
+with (security_invoker = false) as
+  select
+    e.id,
+    ch.number as channel_number,
+    e.event_type,
+    e.broadcaster_id,
+    e.previous_broadcaster_id,
+    e.amount_cents,
+    e.created_at
+  from channel_events e
+  join channels ch on ch.id = e.channel_id;
 
 alter table broadcasters enable row level security;
 alter table channels enable row level security;
@@ -331,22 +457,25 @@ alter table app_settings enable row level security;
 alter table blocked_domains enable row level security;
 alter table admin_audit enable row level security;
 
-create policy "public read channels" on channels
-  for select to anon, authenticated using (true);
+-- No INSERT/UPDATE/DELETE policies for anon or authenticated.
+-- No SELECT policies on raw tables. channel_stats stays private (no public view).
 
-create policy "public read active broadcasters" on broadcasters
-  for select to anon, authenticated using (status = 'active');
+revoke all on function apply_capture(uuid, text, text, text, int) from public, anon, authenticated;
+revoke all on function refresh_network_leader(uuid) from public, anon, authenticated;
+revoke all on function increment_channel_stat(uuid, bigint, bigint, bigint, bigint) from public, anon, authenticated;
+grant execute on function apply_capture(uuid, text, text, text, int) to service_role;
+grant execute on function refresh_network_leader(uuid) to service_role;
+grant execute on function increment_channel_stat(uuid, bigint, bigint, bigint, bigint) to service_role;
 
-create policy "public read events" on channel_events
-  for select to anon, authenticated using (true);
-
-create policy "public read stats" on channel_stats
-  for select to anon, authenticated using (true);
-
--- No insert/update/delete policies for anon/authenticated on sensitive tables.
--- Service role bypasses RLS.
+revoke all on table broadcasters from public, anon, authenticated;
+revoke all on table channels from public, anon, authenticated;
+revoke all on table channel_events from public, anon, authenticated;
+revoke all on table payment_attempts from public, anon, authenticated;
+revoke all on table processed_stripe_events from public, anon, authenticated;
+revoke all on table channel_stats from public, anon, authenticated;
+revoke all on table app_settings from public, anon, authenticated;
+revoke all on table blocked_domains from public, anon, authenticated;
+revoke all on table admin_audit from public, anon, authenticated;
 
 grant usage on schema public to anon, authenticated;
-grant select on public_broadcasters, public_channels to anon, authenticated;
-grant select on channels, channel_events, channel_stats to anon, authenticated;
-grant select (id, slug, name, tagline, x_handle, logo_url, created_at, status) on broadcasters to anon, authenticated;
+grant select on public_broadcasters, public_channels, public_channel_events to anon, authenticated;
