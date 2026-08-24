@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChannelWarsApp } from "./ChannelWarsApp";
 import { emptyPublicState } from "@/lib/empty-state";
@@ -13,21 +13,27 @@ function renderApp(initialChannel = 1) {
   );
 }
 
+function stubMatchMedia(reducedMotion: boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn().mockImplementation((query: string) => ({
+      matches: reducedMotion && String(query).includes("prefers-reduced-motion"),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  );
+}
+
 describe("Channel Wars interactions", () => {
   beforeEach(() => {
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn().mockImplementation((query: string) => ({
-        matches: String(query).includes("prefers-reduced-motion"),
-        media: query,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      })),
-    );
+    stubMatchMedia(true);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }));
+    HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined);
+    HTMLMediaElement.prototype.pause = vi.fn();
     window.history.pushState({}, "", "/");
   });
 
@@ -77,6 +83,32 @@ describe("Channel Wars interactions", () => {
     expect(screen.getByTestId("claim-title").textContent).toContain("CLAIM CH69");
     expect(screen.getByTestId("claim-price").textContent).toContain("$5");
     expect(screen.getByTestId("claim-submit").textContent).toContain(CHECKOUT_UNAVAILABLE_MESSAGE);
+  });
+
+  it("plays TV static on unclaimed channels after a tune", async () => {
+    stubMatchMedia(false);
+    const user = userEvent.setup();
+    renderApp(1);
+    const audio = screen.getByTestId("tv-static-audio") as HTMLAudioElement;
+    expect(audio.getAttribute("src")).toBe("/sounds/tv-static.mp3");
+    expect(audio.loop).toBe(true);
+    await user.click(screen.getByTestId("dial-2"));
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+  });
+
+  it("stops TV static on a claimed channel", async () => {
+    stubMatchMedia(false);
+    const user = userEvent.setup();
+    const showcase = buildDevNetwork(emptyPublicState(), "default");
+    render(<ChannelWarsApp initialState={showcase} initialChannel={1} />);
+    await user.click(screen.getByTestId("dial-1"));
+    vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+    vi.mocked(HTMLMediaElement.prototype.pause).mockClear();
+    await user.click(screen.getByTestId("dial-42"));
+    await waitFor(() => {
+      expect(screen.getByTestId("crt-advertiser").textContent).toContain("SPARROWLAUNCH");
+    });
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
   });
 
   it("loads CH42 from a deep link", () => {

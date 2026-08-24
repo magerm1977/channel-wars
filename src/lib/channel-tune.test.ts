@@ -12,6 +12,7 @@ import {
   devShowcaseEnabled,
 } from "./dev-fixtures";
 import { emptyPublicState } from "./empty-state";
+import { PRODUCTION_CSP, TV_STATIC_SOUND_SRC } from "./security-headers";
 
 describe("channel surfing", () => {
   it("selects CH42", () => {
@@ -116,6 +117,12 @@ describe("development checkout guards", () => {
     expect(state.leader?.broadcaster.name).toBe("COACHFRAME");
     expect(state.leader?.channelsControlled).toBe(4);
     expect(state.channels.find((channel) => channel.number === 1)?.owner).toBeNull();
+  });
+
+  it("allows Next.js inline hydration scripts in production CSP", () => {
+    expect(PRODUCTION_CSP).toContain("script-src 'self' 'unsafe-inline'");
+    expect(PRODUCTION_CSP).toContain("media-src 'self'");
+    expect(TV_STATIC_SOUND_SRC).toBe("/sounds/tv-static.mp3");
   });
 
   it("never enables the advertiser showcase in production", () => {

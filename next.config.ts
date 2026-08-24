@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { PRODUCTION_CSP } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
   // Standalone is for Docker/VPS. Vercel traces its own output and fails if this is set.
@@ -67,8 +68,7 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           {
             key: "Content-Security-Policy",
-            value:
-              "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.stripe.com https://*.supabase.co; frame-src https://js.stripe.com; object-src 'none'; base-uri 'self'",
+            value: PRODUCTION_CSP,
           },
         ],
       },

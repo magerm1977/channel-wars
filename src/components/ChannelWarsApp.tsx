@@ -10,6 +10,7 @@ import { formatUsdFromCents } from "@/lib/pricing";
 import { shareTextForChannel, xIntentUrl } from "@/lib/share";
 import { wrapChannelNumber, channelFromPathname } from "@/lib/channel-tune";
 import { CHECKOUT_UNAVAILABLE_MESSAGE, buildDevNetwork } from "@/lib/dev-fixtures";
+import { TV_STATIC_SOUND_SRC } from "@/lib/security-headers";
 import type { PublicState } from "@/lib/types";
 
 type Props = {
@@ -38,6 +39,8 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
   const [powerOn, setPowerOn] = useState(true);
   const [leaderGlitch, setLeaderGlitch] = useState(false);
   const tuneGeneration = useRef(0);
+  const staticAudioRef = useRef<HTMLAudioElement | null>(null);
+  const staticUnlockedRef = useRef(false);
 
   const channel = useMemo(
     () => state.channels.find((item) => item.number === channelNumber) ?? state.channels[0],
@@ -76,6 +79,40 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
     return () => window.clearInterval(id);
   }, []);
 
+  function unlockNoSignalStatic() {
+    staticUnlockedRef.current = true;
+    syncNoSignalStatic();
+  }
+
+  function syncNoSignalStatic() {
+    const audio = staticAudioRef.current;
+    if (!audio) return;
+    const shouldPlay =
+      staticUnlockedRef.current &&
+      !channel.owner &&
+      !prefersReducedMotion() &&
+      document.visibilityState === "visible";
+    if (shouldPlay) {
+      audio.volume = 0.28;
+      void audio.play().catch(() => undefined);
+    } else {
+      audio.pause();
+    }
+  }
+
+  useEffect(() => {
+    syncNoSignalStatic();
+  }, [channel.number, channel.owner]);
+
+  useEffect(() => {
+    const onVisibility = () => syncNoSignalStatic();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      staticAudioRef.current?.pause();
+    };
+  }, [channel.number, channel.owner]);
+
   useEffect(() => {
     if (state.availability === "unavailable") return;
     if (state.mode === "lockdown") return;
@@ -87,6 +124,7 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
   }, [channelNumber, state.availability, state.mode]);
 
   function tune(next: number) {
+    unlockNoSignalStatic();
     const wrapped = wrapChannelNumber(next);
     setChannelNumber(wrapped);
     syncChannelUrl(wrapped);
@@ -157,7 +195,10 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
         <button
           type="button"
           data-testid="claim-cta"
-          onClick={() => setSheetOpen(true)}
+          onClick={() => {
+            unlockNoSignalStatic();
+            setSheetOpen(true);
+          }}
           className="display w-full rounded-sm bg-amber-500 px-4 py-3 text-black shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
         >
           {channel.owner
@@ -278,6 +319,15 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
           price.
         </p>
       </section>
+
+      <audio
+        ref={staticAudioRef}
+        data-testid="tv-static-audio"
+        src={TV_STATIC_SOUND_SRC}
+        loop
+        preload="auto"
+        aria-hidden="true"
+      />
 
       <CaptureSheet
         channel={channel}
