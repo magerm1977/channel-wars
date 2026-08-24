@@ -55,7 +55,8 @@ function floatEnv(name: string, fallback: number): number {
 export type AppMode = "normal" | "defense" | "lockdown";
 
 function parseAppMode(raw: string | undefined): AppMode {
-  const value = (raw ?? "normal").toLowerCase();
+  const value = (raw ?? "").trim().toLowerCase();
+  if (!value) return "normal";
   if (value === "defense" || value === "lockdown" || value === "normal") return value;
   throw new Error(`Invalid APP_MODE "${raw}". Use normal, defense, or lockdown.`);
 }

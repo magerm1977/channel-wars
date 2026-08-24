@@ -3,7 +3,7 @@ import { wrapChannelNumber, nextChannelNumber, previousChannelNumber, channelFro
 import { validateClaimForm } from "./claim-form";
 import { getChannelIdentity } from "./channel-identities";
 import { formatUsdFromCents, FIRST_CLAIM_CENTS } from "./pricing";
-import { resolvePublicAppUrl } from "./config";
+import { appConfig, resolvePublicAppUrl } from "./config";
 import {
   CHECKOUT_UNAVAILABLE_MESSAGE,
   demoPurchasesEnabled,
@@ -136,6 +136,12 @@ describe("public app URL", () => {
     vi.stubEnv("NODE_ENV", "production");
     expect(() => new URL(resolvePublicAppUrl()).toString()).not.toThrow();
     expect(resolvePublicAppUrl()).toBe("https://channelwars.lol");
+    vi.unstubAllEnvs();
+  });
+
+  it("treats a blank APP_MODE as normal", () => {
+    vi.stubEnv("APP_MODE", "");
+    expect(appConfig().envMode).toBe("normal");
     vi.unstubAllEnvs();
   });
 });
