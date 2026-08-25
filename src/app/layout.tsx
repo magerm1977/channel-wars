@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Sans, Share_Tech_Mono } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import { resolvePublicAppUrl } from "@/lib/config";
 import "./globals.css";
 
@@ -48,6 +49,7 @@ export default function RootLayout({
             Placement is temporary promotional advertising. Not an investment. channelwars.lol
           </p>
         </footer>
+        <Analytics />
       </body>
     </html>
   );
