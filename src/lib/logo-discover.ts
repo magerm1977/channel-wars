@@ -27,7 +27,10 @@ async function ingestCandidate(
   try {
     const fetched = await fetchOutbound(
       url,
-      { maxBytes: LOGO_MAX_IMAGE_BYTES, headers: "image/png,image/jpeg,image/webp,image/x-icon,*/*;q=0.2" },
+      {
+        maxBytes: LOGO_MAX_IMAGE_BYTES,
+        accept: "image/png,image/jpeg,image/webp,image/x-icon,*/*;q=0.2",
+      },
       resolve,
     );
     const type = fetched.contentType || "application/octet-stream";
@@ -49,7 +52,10 @@ export async function discoverWebsiteLogo(
   try {
     const page = await fetchOutbound(
       websiteUrl,
-      { maxBytes: LOGO_MAX_HTML_BYTES, headers: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1" },
+      {
+        maxBytes: LOGO_MAX_HTML_BYTES,
+        accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+      },
       resolve,
     );
     const html = page.body.toString("utf8");

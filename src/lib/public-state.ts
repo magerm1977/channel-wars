@@ -165,51 +165,39 @@ export async function loadPublicState(): Promise<PublicState> {
       (channelIdRows ?? []).map((row: { id: string; number: number }) => [String(row.id), row.number]),
     );
 
-    let occupancyVisits: OccupancyVisitRow[] = (occupancyRows ?? [])
-      .map((row: {
-        channel_id: string;
-        broadcaster_id: string;
-        occupancy_ended_at: string | null;
-        outbound_clicks: number | null;
-        x_clicks: number | null;
-      }) => {
-        const channelNumber = idToNumber.get(String(row.channel_id));
-        if (!channelNumber) return null;
-        return {
-          channelNumber,
-          broadcasterId: String(row.broadcaster_id),
-          occupancyEndedAt: row.occupancy_ended_at,
-          outboundClicks: Number(row.outbound_clicks ?? 0),
-          xClicks: Number(row.x_clicks ?? 0),
-        };
-      })
-      .filter((row): row is OccupancyVisitRow => Boolean(row));
+    let occupancyVisits: OccupancyVisitRow[] = [];
+    for (const row of occupancyRows ?? []) {
+      const channelNumber = idToNumber.get(String(row.channel_id));
+      if (!channelNumber) continue;
+      occupancyVisits.push({
+        channelNumber,
+        broadcasterId: String(row.broadcaster_id),
+        occupancyEndedAt: row.occupancy_ended_at,
+        outboundClicks: Number(row.outbound_clicks ?? 0),
+        xClicks: Number(row.x_clicks ?? 0),
+      });
+    }
 
     if (occupancyError) {
       console.error("channel_occupancy_stats read failed", occupancyError);
       const { data: legacyStats } = await supabase
         .from("channel_stats")
         .select("channel_id, outbound_clicks, x_clicks");
-      occupancyVisits = (legacyStats ?? [])
-        .map((row: {
-          channel_id: string;
-          outbound_clicks: number | null;
-          x_clicks: number | null;
-        }) => {
-          const channelNumber = idToNumber.get(String(row.channel_id));
-          const channel = (channelRows as Array<{ number: number; owner_broadcaster_id: string | null }>).find(
-            (item) => item.number === channelNumber,
-          );
-          if (!channelNumber || !channel?.owner_broadcaster_id) return null;
-          return {
-            channelNumber,
-            broadcasterId: String(channel.owner_broadcaster_id),
-            occupancyEndedAt: null,
-            outboundClicks: Number(row.outbound_clicks ?? 0),
-            xClicks: Number(row.x_clicks ?? 0),
-          };
-        })
-        .filter((row): row is OccupancyVisitRow => Boolean(row));
+      occupancyVisits = [];
+      for (const row of legacyStats ?? []) {
+        const channelNumber = idToNumber.get(String(row.channel_id));
+        const channel = (channelRows as Array<{ number: number; owner_broadcaster_id: string | null }>).find(
+          (item) => item.number === channelNumber,
+        );
+        if (!channelNumber || !channel?.owner_broadcaster_id) continue;
+        occupancyVisits.push({
+          channelNumber,
+          broadcasterId: String(channel.owner_broadcaster_id),
+          occupancyEndedAt: null,
+          outboundClicks: Number(row.outbound_clicks ?? 0),
+          xClicks: Number(row.x_clicks ?? 0),
+        });
+      }
     }
 
     const visitsByChannel = currentOccupancyVisitsByChannel(occupancyVisits);

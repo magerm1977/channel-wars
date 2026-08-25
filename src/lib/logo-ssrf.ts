@@ -97,9 +97,14 @@ export async function assertSafeOutboundUrl(
   return url;
 }
 
+export type FetchOutboundInit = {
+  maxBytes: number;
+  accept?: string;
+};
+
 export async function fetchOutbound(
   raw: string,
-  init: RequestInit & { maxBytes: number },
+  init: FetchOutboundInit,
   resolve: DnsLookup = defaultLookup,
 ): Promise<{ url: URL; contentType: string; body: Buffer }> {
   let current = raw;
@@ -109,12 +114,11 @@ export async function fetchOutbound(
     const timer = setTimeout(() => controller.abort(), LOGO_FETCH_TIMEOUT_MS);
     try {
       const response = await fetch(url, {
-        ...init,
-        method: init.method ?? "GET",
+        method: "GET",
         redirect: "manual",
         signal: controller.signal,
         headers: {
-          accept: String(init.headers ?? "image/*,text/html;q=0.5"),
+          accept: init.accept ?? "image/*,text/html;q=0.5",
           "user-agent": "ChannelWarsLogoBot/1.0",
         },
       });
