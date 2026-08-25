@@ -47,13 +47,7 @@ export function liveChannelMatchesAttempt(
   return true;
 }
 
-export function shouldRefundConflict(result: {
-  status: string;
-  attempt_status?: string;
-}): boolean {
-  if (result.status === "conflict") return true;
-  return result.status === "already_finalized" && result.attempt_status === "conflict_refund";
-}
+export { shouldRefundConflict } from "./stripe-webhook-policy";
 
 export function shouldFreezeForDispute(input: {
   currentOwnerId: string | null;

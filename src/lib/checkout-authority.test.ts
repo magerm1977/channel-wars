@@ -74,8 +74,18 @@ describe("server-authoritative checkout amount", () => {
     expect(
       shouldRefundConflict({ status: "already_finalized", attempt_status: "conflict_refund" }),
     ).toBe(true);
+    expect(
+      shouldRefundConflict({ status: "duplicate_event", attempt_status: "conflict_refund" }),
+    ).toBe(true);
     expect(shouldRefundConflict({ status: "captured" })).toBe(false);
     expect(shouldRefundConflict({ status: "duplicate_event" })).toBe(false);
+    expect(
+      shouldRefundConflict({
+        status: "duplicate_event",
+        attempt_status: "conflict_refund",
+        stripe_refund_id: "re_already",
+      }),
+    ).toBe(false);
   });
 
   it("does not freeze a later legitimate owner after a dispute", () => {

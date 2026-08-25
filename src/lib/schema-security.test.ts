@@ -218,4 +218,28 @@ describe("production schema security", () => {
     );
     expect(holdingSql).not.toContain("drop table");
   });
+
+  it("records Stripe events only after the payment attempt exists", () => {
+    const webhookSql = readFileSync(
+      path.join(root, "supabase/migrations/006_webhook_capture_reliability.sql"),
+      "utf8",
+    );
+    expect(webhookSql).toContain("add column if not exists stripe_refund_id text");
+    const attemptLookup = webhookSql.indexOf(
+      "select * into v_attempt from payment_attempts where id = p_attempt_id for update",
+    );
+    const eventInsert = webhookSql.indexOf("insert into processed_stripe_events (id, type)");
+    const missingReturn = webhookSql.indexOf("return jsonb_build_object('status', 'missing_attempt')");
+    expect(attemptLookup).toBeGreaterThan(-1);
+    expect(eventInsert).toBeGreaterThan(attemptLookup);
+    expect(missingReturn).toBeGreaterThan(attemptLookup);
+    expect(missingReturn).toBeLessThan(eventInsert);
+    expect(webhookSql).toContain(
+      "revoke all on function apply_capture(uuid, text, text, text, int) from public, anon, authenticated",
+    );
+    expect(webhookSql).toContain(
+      "grant execute on function apply_capture(uuid, text, text, text, int) to service_role",
+    );
+    expect(webhookSql).not.toContain("drop table");
+  });
 });

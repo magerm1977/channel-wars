@@ -29,6 +29,10 @@ function attempt(
   };
 }
 
+function seed(state: CaptureEngineState, att: PaymentAttemptRecord) {
+  state.attempts.set(att.id, { ...att, status: "pending" });
+}
+
 describe("pricing", () => {
   it("first claim is $5", () => {
     expect(nextCapturePriceCents(0)).toBe(500);
@@ -132,6 +136,8 @@ describe("atomic capture", () => {
       stripeEventId: "evt-b",
     });
 
+    seed(state, a);
+    seed(state, b);
     const first = applyCapture(state, a);
     const second = applyCapture(state, b);
 
@@ -144,36 +150,33 @@ describe("atomic capture", () => {
 
   it("updates only the captured channel's owner", () => {
     const state = engine(3);
-    applyCapture(
-      state,
-      attempt({
-        id: "c1",
-        channelNumber: 1,
-        broadcasterId: "coach",
-        stripeEventId: "e1",
-        expectedVersion: 0,
-      }),
-    );
-    applyCapture(
-      state,
-      attempt({
-        id: "c2",
-        channelNumber: 2,
-        broadcasterId: "coach",
-        stripeEventId: "e2",
-        expectedVersion: 0,
-      }),
-    );
-    applyCapture(
-      state,
-      attempt({
-        id: "c3",
-        channelNumber: 3,
-        broadcasterId: "sparrow",
-        stripeEventId: "e3",
-        expectedVersion: 0,
-      }),
-    );
+    const c1 = attempt({
+      id: "c1",
+      channelNumber: 1,
+      broadcasterId: "coach",
+      stripeEventId: "e1",
+      expectedVersion: 0,
+    });
+    const c2 = attempt({
+      id: "c2",
+      channelNumber: 2,
+      broadcasterId: "coach",
+      stripeEventId: "e2",
+      expectedVersion: 0,
+    });
+    const c3 = attempt({
+      id: "c3",
+      channelNumber: 3,
+      broadcasterId: "sparrow",
+      stripeEventId: "e3",
+      expectedVersion: 0,
+    });
+    seed(state, c1);
+    seed(state, c2);
+    seed(state, c3);
+    applyCapture(state, c1);
+    applyCapture(state, c2);
+    applyCapture(state, c3);
     expect(state.channels.get(1)?.ownerId).toBe("coach");
     expect(state.channels.get(1)?.originalOwnerId).toBe("coach");
     expect(state.channels.get(2)?.ownerId).toBe("coach");
@@ -183,26 +186,24 @@ describe("atomic capture", () => {
   it("does not overwrite on a stale expected version", () => {
     const state = engine();
     state.channels.set(42, createEmptyChannel(42));
-    applyCapture(
-      state,
-      attempt({
-        id: "1",
-        channelNumber: 42,
-        broadcasterId: "a",
-        stripeEventId: "e1",
-      }),
-    );
-    const stale = applyCapture(
-      state,
-      attempt({
-        id: "2",
-        channelNumber: 42,
-        broadcasterId: "b",
-        stripeEventId: "e2",
-        expectedVersion: 0,
-        expectedPriceCents: 500,
-      }),
-    );
+    const firstAttempt = attempt({
+      id: "1",
+      channelNumber: 42,
+      broadcasterId: "a",
+      stripeEventId: "e1",
+    });
+    const staleAttempt = attempt({
+      id: "2",
+      channelNumber: 42,
+      broadcasterId: "b",
+      stripeEventId: "e2",
+      expectedVersion: 0,
+      expectedPriceCents: 500,
+    });
+    seed(state, firstAttempt);
+    seed(state, staleAttempt);
+    applyCapture(state, firstAttempt);
+    const stale = applyCapture(state, staleAttempt);
     expect(stale.status).toBe("conflict");
     expect(state.channels.get(42)?.ownerId).toBe("a");
   });
@@ -216,10 +217,37 @@ describe("atomic capture", () => {
       broadcasterId: "a",
       stripeEventId: "same-event",
     });
+    seed(state, payload);
     const first = applyCapture(state, payload);
     const dup = applyCapture(state, payload);
     expect(first.status).toBe("captured");
     expect(dup.status).toBe("duplicate_event");
+    if (dup.status === "duplicate_event") {
+      expect(dup.attemptStatus).toBe("captured");
+    }
+    expect(state.events.filter((e) => e.type === "original_claim")).toHaveLength(1);
+  });
+
+  it("does not consume a Stripe event when the attempt is missing", () => {
+    const state = engine();
+    state.channels.set(42, createEmptyChannel(42));
+    const payload = attempt({
+      id: "late-row",
+      channelNumber: 42,
+      broadcasterId: "a",
+      stripeEventId: "evt-late",
+    });
+    const missing = applyCapture(state, payload);
+    expect(missing.status).toBe("missing_attempt");
+    expect(state.processedStripeEvents.has("evt-late")).toBe(false);
+
+    seed(state, payload);
+    const captured = applyCapture(state, payload);
+    expect(captured.status).toBe("captured");
+    expect(state.channels.get(42)?.ownerId).toBe("a");
+
+    const replay = applyCapture(state, payload);
+    expect(replay.status).toBe("duplicate_event");
     expect(state.events.filter((e) => e.type === "original_claim")).toHaveLength(1);
   });
 });
@@ -228,27 +256,25 @@ describe("Original Broadcaster", () => {
   it("is set only once and never changes after capture", () => {
     const state = engine();
     state.channels.set(42, createEmptyChannel(42));
-    applyCapture(
-      state,
-      attempt({
-        id: "1",
-        channelNumber: 42,
-        broadcasterId: "original",
-        stripeEventId: "e1",
-      }),
-    );
+    const original = attempt({
+      id: "1",
+      channelNumber: 42,
+      broadcasterId: "original",
+      stripeEventId: "e1",
+    });
+    seed(state, original);
+    applyCapture(state, original);
     const afterFirst = state.channels.get(42)!;
-    applyCapture(
-      state,
-      attempt({
-        id: "2",
-        channelNumber: 42,
-        broadcasterId: "attacker",
-        stripeEventId: "e2",
-        expectedVersion: afterFirst.version,
-        expectedPriceCents: afterFirst.nextCapturePriceCents,
-      }),
-    );
+    const attacker = attempt({
+      id: "2",
+      channelNumber: 42,
+      broadcasterId: "attacker",
+      stripeEventId: "e2",
+      expectedVersion: afterFirst.version,
+      expectedPriceCents: afterFirst.nextCapturePriceCents,
+    });
+    seed(state, attacker);
+    applyCapture(state, attacker);
     const channel = state.channels.get(42)!;
     expect(channel.originalOwnerId).toBe("original");
     expect(channel.ownerId).toBe("attacker");
@@ -259,28 +285,26 @@ describe("Original Broadcaster", () => {
     const state = engine();
     state.channels.set(42, createEmptyChannel(42));
     expect(state.channels.get(42)?.heldSince).toBeNull();
-    applyCapture(
-      state,
-      attempt({
-        id: "1",
-        channelNumber: 42,
-        broadcasterId: "original",
-        stripeEventId: "e1",
-      }),
-    );
+    const original = attempt({
+      id: "1",
+      channelNumber: 42,
+      broadcasterId: "original",
+      stripeEventId: "e1",
+    });
+    seed(state, original);
+    applyCapture(state, original);
     const afterClaim = state.channels.get(42)!.heldSince;
     expect(afterClaim).toBeTruthy();
-    applyCapture(
-      state,
-      attempt({
-        id: "2",
-        channelNumber: 42,
-        broadcasterId: "attacker",
-        stripeEventId: "e2",
-        expectedVersion: 1,
-        expectedPriceCents: 1000,
-      }),
-    );
+    const attacker = attempt({
+      id: "2",
+      channelNumber: 42,
+      broadcasterId: "attacker",
+      stripeEventId: "e2",
+      expectedVersion: 1,
+      expectedPriceCents: 1000,
+    });
+    seed(state, attacker);
+    applyCapture(state, attacker);
     expect(state.channels.get(42)?.ownerId).toBe("attacker");
     expect(state.channels.get(42)?.heldSince).toBeTruthy();
   });

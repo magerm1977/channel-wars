@@ -48,8 +48,9 @@ export type CaptureEngineState = {
 export type CaptureResult =
   | { status: "captured"; channel: ChannelRecord; event: ChannelEventRecord }
   | { status: "conflict"; channel: ChannelRecord; event: ChannelEventRecord }
-  | { status: "duplicate_event" }
-  | { status: "already_finalized"; attemptStatus: PaymentAttemptRecord["status"] };
+  | { status: "duplicate_event"; attemptStatus: PaymentAttemptRecord["status"] }
+  | { status: "already_finalized"; attemptStatus: PaymentAttemptRecord["status"] }
+  | { status: "missing_attempt" };
 
 export function createEmptyChannel(number: number): ChannelRecord {
   return {
@@ -73,17 +74,20 @@ export function applyCapture(
   state: CaptureEngineState,
   attempt: PaymentAttemptRecord,
 ): CaptureResult {
+  const existing = state.attempts.get(attempt.id);
+  if (!existing) {
+    return { status: "missing_attempt" };
+  }
+
   if (state.processedStripeEvents.has(attempt.stripeEventId)) {
-    return { status: "duplicate_event" };
+    return { status: "duplicate_event", attemptStatus: existing.status };
   }
   state.processedStripeEvents.add(attempt.stripeEventId);
 
-  const existing = state.attempts.get(attempt.id);
   if (
-    existing &&
-    (existing.status === "captured" ||
-      existing.status === "conflict_refund" ||
-      existing.status === "failed")
+    existing.status === "captured" ||
+    existing.status === "conflict_refund" ||
+    existing.status === "failed"
   ) {
     return { status: "already_finalized", attemptStatus: existing.status };
   }

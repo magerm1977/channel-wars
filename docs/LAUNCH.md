@@ -8,7 +8,8 @@ If not already applied on production:
 
 1. `supabase/migrations/003_security_invoker_views.sql` (if views are still owner-definer)
 2. `supabase/migrations/004_occupancy_visits.sql`
-3. `supabase/migrations/005_channel_holding_timestamps.sql` (**new** — `held_since`, no price change)
+3. `supabase/migrations/005_channel_holding_timestamps.sql` (`held_since`, no price change)
+4. `supabase/migrations/006_webhook_capture_reliability.sql` (**new** — conflict-refund retries, do not poison Stripe event IDs on missing attempts)
 
 Then, only with explicit approval: `supabase/reset_prelaunch_test_data.sql` and `supabase/verify_prelaunch_reset.sql`.
 
@@ -42,7 +43,7 @@ Then, only with explicit approval: `supabase/reset_prelaunch_test_data.sql` and 
 ## Stripe live configuration (manual)
 
 1. Switch Vercel `STRIPE_SECRET_KEY` and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` to live keys. Do not commit them.
-2. Create a live webhook endpoint: `https://channelwars.lol/api/webhooks/stripe` (duplicate `/api/stripe/webhook` is also wired).
+2. Create a live webhook endpoint: `https://www.channelwars.lol/api/webhooks/stripe`. Do not use the non-www host; Vercel 308-redirects it and Stripe webhook delivery fails. The `/api/stripe/webhook` alias is also wired but is not the documented production URL.
 3. Events: `checkout.session.completed`, `charge.dispute.created`.
 4. Put the live `whsec_…` in `STRIPE_WEBHOOK_SECRET`.
 5. Confirm Managed Payments / Tax still use tax code `txcd_10000000` on Checkout `price_data`.

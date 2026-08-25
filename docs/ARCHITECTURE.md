@@ -44,8 +44,8 @@ Demo mode (no Supabase) returns empty unclaimed channels. No fabricated activity
 3. Stripe Checkout collects payment.
 4. `checkout.session.completed` webhook verifies the signature.
 5. `apply_capture` locks the channel row and updates only if version + price still match.
-6. Duplicate Stripe event IDs are ignored via `processed_stripe_events`.
-7. Conflicts mark the attempt `conflict_refund` and Stripe refunds because placement could not be delivered.
+6. Duplicate Stripe event IDs are ignored via `processed_stripe_events` after the payment attempt row is locked. A missing attempt does not consume the event ID.
+7. Conflicts mark the attempt `conflict_refund` and Stripe refunds because placement could not be delivered. Webhook retries keep using `cw_refund_{attemptId}` until `stripe_refund_id` is stored.
 
 Original Broadcaster is `coalesce(original_broadcaster_id, buyer)` and never overwritten.
 

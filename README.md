@@ -27,7 +27,7 @@ With `DEMO_MODE=true` (or no Supabase URL) the site renders all 69 channels as u
 ## Stripe
 
 1. Use test mode keys.
-2. Webhook endpoint: `https://<domain>/api/webhooks/stripe`
+2. Webhook endpoint (production): `https://www.channelwars.lol/api/webhooks/stripe`. Do not use the non-www host; Vercel 308-redirects it and Stripe webhook delivery fails.
 3. Subscribe to `checkout.session.completed`.
 4. Ownership changes **only** in the webhook → `apply_capture` RPC. The success URL is not authoritative.
 

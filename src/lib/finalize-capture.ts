@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { fillBroadcasterLogoIfMissing } from "./logo-discover";
 import { nextCapturePriceCents } from "./pricing";
 import { invalidatePublicStateCache } from "./public-cache";
+import { sessionChannelMatchesAttempt } from "./stripe-webhook-policy";
 import { getServiceClient } from "./supabase/admin";
 
 export async function finalizePaidAttempt(params: {
@@ -9,11 +10,14 @@ export async function finalizePaidAttempt(params: {
   stripeEventId: string;
   stripeEventType: string;
   paymentIntentId: string | null;
+  sessionChannelNumber: number | null;
 }) {
   const supabase = getServiceClient();
   const { data: attempt, error } = await supabase
     .from("payment_attempts")
-    .select("id, channel_id, broadcaster_id, expected_version, channels(capture_count)")
+    .select(
+      "id, channel_id, broadcaster_id, expected_version, stripe_refund_id, channels(number, capture_count)",
+    )
     .eq("id", params.attemptId)
     .maybeSingle();
 
@@ -21,7 +25,16 @@ export async function finalizePaidAttempt(params: {
     return { status: "missing_attempt" as const };
   }
 
-  const captureCount = (attempt.channels as { capture_count?: number } | null)?.capture_count ?? 0;
+  const channelRow = attempt.channels as { number?: number; capture_count?: number } | null;
+  const attemptChannelNumber = channelRow?.number;
+  if (
+    typeof attemptChannelNumber !== "number" ||
+    !sessionChannelMatchesAttempt(params.sessionChannelNumber, attemptChannelNumber)
+  ) {
+    return { status: "channel_mismatch" as const };
+  }
+
+  const captureCount = channelRow?.capture_count ?? 0;
   const nextPrice = nextCapturePriceCents(captureCount + 1);
 
   const { data, error: rpcError } = await supabase.rpc("apply_capture", {
@@ -43,6 +56,7 @@ export async function finalizePaidAttempt(params: {
     previous_owner?: string | null;
     original_claim?: boolean;
     attempt_status?: string;
+    stripe_refund_id?: string | null;
   };
 
   if (result.status === "captured") {
@@ -70,4 +84,16 @@ export async function finalizePaidAttempt(params: {
   }
 
   return result;
+}
+
+export async function recordConflictRefundId(attemptId: string, refundId: string) {
+  const supabase = getServiceClient();
+  const { error } = await supabase
+    .from("payment_attempts")
+    .update({ stripe_refund_id: refundId })
+    .eq("id", attemptId)
+    .is("stripe_refund_id", null);
+  if (error) {
+    throw error;
+  }
 }

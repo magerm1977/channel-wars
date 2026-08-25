@@ -8,20 +8,37 @@ import {
 } from "./checkout-authority";
 import { getStripe } from "./stripe";
 import { recordStripeDispute } from "./stripe-dispute";
-import { finalizePaidAttempt } from "./finalize-capture";
+import { finalizePaidAttempt, recordConflictRefundId } from "./finalize-capture";
+import {
+  parsePaymentAttemptId,
+  parseSessionChannelNumber,
+  stripeLivemodeMismatchesKey,
+} from "./stripe-webhook-policy";
 
 export const stripeWebhookRuntime = "nodejs" as const;
 export const stripeWebhookDynamic = "force-dynamic" as const;
 
 async function refundConflictOnce(attemptId: string, paymentIntent: string) {
-  await getStripe().refunds.create(
+  return getStripe().refunds.create(
     { payment_intent: paymentIntent },
     { idempotencyKey: conflictRefundIdempotencyKey(attemptId) },
   );
 }
 
+/**
+ * Amount defense-in-depth: we do not compare Checkout `amount_total` to
+ * `expected_price_cents`. Automatic Tax can make `amount_total` larger than the
+ * server-set line `unit_amount`. Fetching and walking `line_items` on every
+ * webhook would add a live Stripe retrieve to the capture path (timeouts,
+ * partial expansions, tax/line shape). Capture already uses the
+ * server-created Checkout `unit_amount` from the live channel row, stores that
+ * on `payment_attempts.expected_price_cents`, and `apply_capture` refuses the
+ * row unless version + `next_capture_price_cents` still match that attempt.
+ */
+
 export async function handleStripeWebhook(request: Request): Promise<NextResponse> {
-  const secret = appConfig().stripeWebhookSecret;
+  const config = appConfig();
+  const secret = config.stripeWebhookSecret;
   if (!secret) {
     return NextResponse.json({ error: "Webhook secret missing." }, { status: 500 });
   }
@@ -39,6 +56,10 @@ export async function handleStripeWebhook(request: Request): Promise<NextRespons
     return NextResponse.json({ error: "Invalid signature." }, { status: 400 });
   }
 
+  if (stripeLivemodeMismatchesKey(event.livemode, config.stripeSecretKey)) {
+    return NextResponse.json({ error: "Mode mismatch." }, { status: 400 });
+  }
+
   if (event.type === "charge.dispute.created") {
     const result = await recordStripeDispute(event);
     return NextResponse.json(result);
@@ -53,9 +74,9 @@ export async function handleStripeWebhook(request: Request): Promise<NextRespons
     return NextResponse.json({ received: true, skipped: "unpaid" });
   }
 
-  const attemptId = session.metadata?.payment_attempt_id;
+  const attemptId = parsePaymentAttemptId(session.metadata?.payment_attempt_id);
   if (!attemptId) {
-    return NextResponse.json({ error: "Missing attempt metadata." }, { status: 400 });
+    return NextResponse.json({ error: "Invalid attempt metadata." }, { status: 400 });
   }
 
   const paymentIntent =
@@ -68,10 +89,24 @@ export async function handleStripeWebhook(request: Request): Promise<NextRespons
     stripeEventId: event.id,
     stripeEventType: event.type,
     paymentIntentId: paymentIntent,
+    sessionChannelNumber: parseSessionChannelNumber(session.metadata?.channel_number),
   });
 
+  if (result.status === "missing_attempt") {
+    return NextResponse.json({ error: "Attempt not ready." }, { status: 503 });
+  }
+
+  if (result.status === "channel_mismatch") {
+    return NextResponse.json({ error: "Invalid session metadata." }, { status: 400 });
+  }
+
   if (shouldRefundConflict(result) && paymentIntent) {
-    await refundConflictOnce(attemptId, paymentIntent);
+    try {
+      const refund = await refundConflictOnce(attemptId, paymentIntent);
+      await recordConflictRefundId(attemptId, refund.id);
+    } catch {
+      return NextResponse.json({ error: "Conflict refund pending." }, { status: 503 });
+    }
     return NextResponse.json({
       received: true,
       result,

@@ -47,7 +47,7 @@ Size against **uncached origin** traffic, not total Cloudflare requests.
 6. Verify `GET /api/health`.
 7. Configure Cloudflare and origin access (firewall or Tunnel).
 8. Change origin routing / DNS (proxied orange cloud).
-9. Verify the Stripe webhook still hits `https://channelwars.lol/api/stripe/webhook` (or `/api/webhooks/stripe`). If Cloudflare stays in front, the public URL does not change.
+9. Verify the Stripe webhook still hits `https://www.channelwars.lol/api/webhooks/stripe`. Do not use the non-www host; Vercel 308-redirects it and Stripe webhook delivery fails. If Cloudflare stays in front, keep this www URL.
 10. Monitor origin CPU, 5xx, Stripe events, and Supabase.
 11. Keep Vercel available temporarily for rollback.
 12. Remove the old origin after a confidence period.
