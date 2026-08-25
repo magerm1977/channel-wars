@@ -42,6 +42,7 @@ export async function finalizePaidAttempt(params: {
     channel_number?: number;
     previous_owner?: string | null;
     original_claim?: boolean;
+    attempt_status?: string;
   };
 
   if (result.status === "captured") {

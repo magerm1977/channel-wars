@@ -139,6 +139,7 @@ describe("atomic capture", () => {
     expect(second.status).toBe("conflict");
     expect(state.channels.get(42)?.ownerId).toBe("buyer-a");
     expect(state.channels.get(42)?.version).toBe(1);
+    expect(state.channels.get(42)?.heldSince).toBeTruthy();
   });
 
   it("updates only the captured channel's owner", () => {
@@ -251,6 +252,37 @@ describe("Original Broadcaster", () => {
     const channel = state.channels.get(42)!;
     expect(channel.originalOwnerId).toBe("original");
     expect(channel.ownerId).toBe("attacker");
+    expect(channel.heldSince).toBeTruthy();
+  });
+
+  it("sets held_since only when occupancy is acquired", () => {
+    const state = engine();
+    state.channels.set(42, createEmptyChannel(42));
+    expect(state.channels.get(42)?.heldSince).toBeNull();
+    applyCapture(
+      state,
+      attempt({
+        id: "1",
+        channelNumber: 42,
+        broadcasterId: "original",
+        stripeEventId: "e1",
+      }),
+    );
+    const afterClaim = state.channels.get(42)!.heldSince;
+    expect(afterClaim).toBeTruthy();
+    applyCapture(
+      state,
+      attempt({
+        id: "2",
+        channelNumber: 42,
+        broadcasterId: "attacker",
+        stripeEventId: "e2",
+        expectedVersion: 1,
+        expectedPriceCents: 1000,
+      }),
+    );
+    expect(state.channels.get(42)?.ownerId).toBe("attacker");
+    expect(state.channels.get(42)?.heldSince).toBeTruthy();
   });
 });
 
@@ -264,6 +296,7 @@ describe("url security", () => {
   it("accepts https websites", () => {
     expect(sanitizeWebsiteUrl("sparrowlaunch.com")).toBe("https://sparrowlaunch.com/");
     expect(sanitizeWebsiteUrl("https://example.com/path")).toBe("https://example.com/path");
+    expect(sanitizeWebsiteUrl("https://bit.ly/x")).toBeNull();
   });
 
   it("normalizes X handles", () => {

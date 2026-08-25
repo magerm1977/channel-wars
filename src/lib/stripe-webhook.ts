@@ -1,11 +1,24 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { appConfig } from "./config";
+import {
+  conflictRefundIdempotencyKey,
+  CONFLICT_REFUND_MESSAGE,
+  shouldRefundConflict,
+} from "./checkout-authority";
 import { getStripe } from "./stripe";
+import { recordStripeDispute } from "./stripe-dispute";
 import { finalizePaidAttempt } from "./finalize-capture";
 
 export const stripeWebhookRuntime = "nodejs" as const;
 export const stripeWebhookDynamic = "force-dynamic" as const;
+
+async function refundConflictOnce(attemptId: string, paymentIntent: string) {
+  await getStripe().refunds.create(
+    { payment_intent: paymentIntent },
+    { idempotencyKey: conflictRefundIdempotencyKey(attemptId) },
+  );
+}
 
 export async function handleStripeWebhook(request: Request): Promise<NextResponse> {
   const secret = appConfig().stripeWebhookSecret;
@@ -24,6 +37,11 @@ export async function handleStripeWebhook(request: Request): Promise<NextRespons
     event = getStripe().webhooks.constructEvent(body, signature, secret);
   } catch {
     return NextResponse.json({ error: "Invalid signature." }, { status: 400 });
+  }
+
+  if (event.type === "charge.dispute.created") {
+    const result = await recordStripeDispute(event);
+    return NextResponse.json(result);
   }
 
   if (event.type !== "checkout.session.completed") {
@@ -52,8 +70,13 @@ export async function handleStripeWebhook(request: Request): Promise<NextRespons
     paymentIntentId: paymentIntent,
   });
 
-  if (result.status === "conflict" && paymentIntent) {
-    await getStripe().refunds.create({ payment_intent: paymentIntent });
+  if (shouldRefundConflict(result) && paymentIntent) {
+    await refundConflictOnce(attemptId, paymentIntent);
+    return NextResponse.json({
+      received: true,
+      result,
+      user_message: CONFLICT_REFUND_MESSAGE,
+    });
   }
 
   return NextResponse.json({ received: true, result });

@@ -9,6 +9,7 @@ export type ChannelRecord = {
   nextCapturePriceCents: number;
   captureCount: number;
   frozen: boolean;
+  heldSince: string | null;
 };
 
 export type PaymentAttemptRecord = {
@@ -60,6 +61,7 @@ export function createEmptyChannel(number: number): ChannelRecord {
     nextCapturePriceCents: nextCapturePriceCents(0),
     captureCount: 0,
     frozen: false,
+    heldSince: null,
   };
 }
 
@@ -124,6 +126,7 @@ export function applyCapture(
   channel.currentValueCents = attempt.expectedPriceCents;
   channel.captureCount += 1;
   channel.nextCapturePriceCents = nextCapturePriceCents(channel.captureCount);
+  channel.heldSince = new Date().toISOString();
   const versionBefore = channel.version;
   channel.version += 1;
 

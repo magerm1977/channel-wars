@@ -25,6 +25,10 @@ async function SuccessInner({
         Your broadcast appears after Stripe confirms the payment. That is not this page — a
         verified webhook finalizes the capture.
       </p>
+      <p className="mt-4 text-sm text-[#8a8173]">
+        If someone else captured this channel first, your payment is being refunded and you will
+        not receive placement.
+      </p>
       <Link className="mt-8 inline-block text-amber-300 underline" href={`/channel/${ch}`}>
         Return to CH{ch}
       </Link>

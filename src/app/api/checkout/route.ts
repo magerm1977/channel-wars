@@ -8,14 +8,21 @@ import { TERMS_VERSION } from "@/lib/terms";
 import { getServiceClient } from "@/lib/supabase/admin";
 import { getStripe, stripePaymentSettings, STRIPE_PLACEMENT_TAX_CODE } from "@/lib/stripe";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { isTrustedUploadPath } from "@/lib/logo-ingest";
-import { isBlockedHost, hostFromUrl } from "@/lib/urls";
 import {
   assertPurchasesEnabled,
   expensiveRateLimits,
   PurchasesDisabledError,
   PURCHASES_PAUSED_MESSAGE,
 } from "@/lib/ops";
+import { isTrustedUploadPath } from "@/lib/logo-ingest";
+import { isBlockedHost, hostFromUrl } from "@/lib/urls";
+import {
+  CHECKOUT_START_FAILED_MESSAGE,
+  CHECKOUT_STALE_MESSAGE,
+  checkoutIdempotencyKey,
+  liveChannelMatchesAttempt,
+  stripeAmountFromChannel,
+} from "@/lib/checkout-authority";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,7 +32,16 @@ export async function POST(request: Request) {
   const limits = expensiveRateLimits().checkout;
   const limited = rateLimit(`checkout:${ip}`, limits.limit, limits.windowMs);
   if (!limited.ok) {
-    return NextResponse.json({ error: "Too many checkout attempts. Wait a moment." }, { status: 429 });
+    return NextResponse.json(
+      { error: "Too many checkout attempts. Wait a moment." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(Math.max(1, Math.ceil(limited.retryAfterMs / 1000))),
+          "Cache-Control": "no-store",
+        },
+      },
+    );
   }
 
   if (!stripeConfigured() || isDemoMode()) {
@@ -179,46 +195,86 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Could not start payment." }, { status: 500 });
   }
 
-  const amount = channel.next_capture_price_cents;
+  const { data: liveChannel } = await supabase
+    .from("channels")
+    .select("id, number, owner_broadcaster_id, version, next_capture_price_cents, frozen")
+    .eq("id", channel.id)
+    .single();
+
+  if (
+    !liveChannel ||
+    !liveChannelMatchesAttempt(
+      {
+        frozen: Boolean(liveChannel.frozen),
+        version: liveChannel.version,
+        next_capture_price_cents: liveChannel.next_capture_price_cents,
+      },
+      { version: channel.version, priceCents: channel.next_capture_price_cents },
+    )
+  ) {
+    await supabase
+      .from("payment_attempts")
+      .update({ status: "failed", finalized_at: new Date().toISOString() })
+      .eq("id", attempt.id);
+    return NextResponse.json({ error: CHECKOUT_STALE_MESSAGE }, { status: 409 });
+  }
+
+  let amount: number;
+  try {
+    amount = stripeAmountFromChannel({
+      frozen: Boolean(liveChannel.frozen),
+      version: liveChannel.version,
+      next_capture_price_cents: liveChannel.next_capture_price_cents,
+    });
+  } catch {
+    await supabase
+      .from("payment_attempts")
+      .update({ status: "failed", finalized_at: new Date().toISOString() })
+      .eq("id", attempt.id);
+    return NextResponse.json({ error: CHECKOUT_START_FAILED_MESSAGE }, { status: 503 });
+  }
   const verify = stripePaymentSettings(amount);
   const appUrl = appConfig().appUrl.replace(/\/$/, "");
   const stripe = getStripe();
 
   try {
-    const session = await stripe.checkout.sessions.create({
-    mode: "payment",
-    customer_email: payload.email.toLowerCase(),
-    success_url: `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}&ch=${channel.number}`,
-    cancel_url: `${appUrl}/channel/${channel.number}`,
-    metadata: {
-      payment_attempt_id: attempt.id,
-      channel_number: String(channel.number),
-    },
-    payment_intent_data: {
-      metadata: {
-        payment_attempt_id: attempt.id,
-        channel_number: String(channel.number),
-      },
-    },
-    payment_method_options: verify.require3ds
-      ? { card: { request_three_d_secure: "any" } }
-      : undefined,
-    line_items: [
+    const session = await stripe.checkout.sessions.create(
       {
-        quantity: 1,
-        price_data: {
-          currency: "usd",
-          unit_amount: amount,
-          product_data: {
-            name: `CH${channel.number} promotional placement`,
-            description:
-              "Temporary advertising placement on Channel Wars. Not an investment. Placement can be captured by another broadcaster at the next displayed price.",
-            tax_code: STRIPE_PLACEMENT_TAX_CODE,
+        mode: "payment",
+        customer_email: payload.email.toLowerCase(),
+        success_url: `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}&ch=${channel.number}`,
+        cancel_url: `${appUrl}/channel/${channel.number}`,
+        metadata: {
+          payment_attempt_id: attempt.id,
+          channel_number: String(channel.number),
+        },
+        payment_intent_data: {
+          metadata: {
+            payment_attempt_id: attempt.id,
+            channel_number: String(channel.number),
           },
         },
+        payment_method_options: verify.require3ds
+          ? { card: { request_three_d_secure: "any" } }
+          : undefined,
+        line_items: [
+          {
+            quantity: 1,
+            price_data: {
+              currency: "usd",
+              unit_amount: amount,
+              product_data: {
+                name: `CH${channel.number} promotional placement`,
+                description:
+                  "Temporary advertising placement on Channel Wars. Not an investment. Placement can be captured by another broadcaster at the next displayed price.",
+                tax_code: STRIPE_PLACEMENT_TAX_CODE,
+              },
+            },
+          },
+        ],
       },
-    ],
-  });
+      { idempotencyKey: checkoutIdempotencyKey(attempt.id) },
+    );
 
     await supabase
       .from("payment_attempts")
@@ -238,6 +294,6 @@ export async function POST(request: Request) {
         { status: 503 },
       );
     }
-    return NextResponse.json({ error: PURCHASES_PAUSED_MESSAGE }, { status: 503 });
+    return NextResponse.json({ error: CHECKOUT_START_FAILED_MESSAGE }, { status: 503 });
   }
 }

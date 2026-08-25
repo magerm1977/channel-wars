@@ -14,6 +14,7 @@ export default function RefundPolicyPage() {
         <p>
           If two buyers pay for the same channel version, only the first successful atomic capture
           is delivered. The other payment is refunded because the placement could not be delivered.
+          If someone else captured this channel first, your payment is being refunded.
         </p>
         <p>
           Reaching a Stripe success page does not by itself transfer a channel. Only a verified

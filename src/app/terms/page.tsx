@@ -27,12 +27,19 @@ export default function TermsPage() {
       <p>
         After payment is confirmed, your broadcast remains on that channel until another buyer pays
         the displayed next capture price. Channel Wars may remove prohibited content and freeze
-        channels.
+        channels. Placement does not guarantee visitors, clicks, or any traffic result.
       </p>
       <p>
         Purchasing placement does not permit malware, phishing, scams, impersonation, illegal
         goods, hate, explicit adult material, deceptive destinations, or processor-prohibited
         content.
+      </p>
+      <p>
+        Report prohibited or deceptive broadcasts via the{" "}
+        <Link href="/advertising-policy" className="text-amber-300 underline">
+          Advertising policy
+        </Link>{" "}
+        page. Channel Wars may freeze a channel or remove placement.
       </p>
     </LegalPage>
   );

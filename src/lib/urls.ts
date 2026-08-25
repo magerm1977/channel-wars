@@ -26,6 +26,33 @@ export function xProfileUrl(handle: string): string {
   return `https://x.com/${handle}`;
 }
 
+/** Server-side only. Do not trust a browser blocklist. */
+export const URL_SHORTENER_HOSTS = new Set([
+  "bit.ly",
+  "bitly.com",
+  "tinyurl.com",
+  "t.co",
+  "goo.gl",
+  "ow.ly",
+  "is.gd",
+  "buff.ly",
+  "cutt.ly",
+  "rebrand.ly",
+  "shorturl.at",
+  "tiny.cc",
+  "rb.gy",
+  "lnkd.in",
+]);
+
+export function isUrlShortenerHost(host: string): boolean {
+  const normalized = host.toLowerCase().replace(/^www\./, "");
+  if (URL_SHORTENER_HOSTS.has(normalized)) return true;
+  for (const needle of URL_SHORTENER_HOSTS) {
+    if (normalized.endsWith(`.${needle}`)) return true;
+  }
+  return false;
+}
+
 export function sanitizeWebsiteUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -51,6 +78,7 @@ export function sanitizeWebsiteUrl(raw: string): string | null {
   if (!host || host === "localhost" || host.endsWith(".local")) return null;
   if (/^(127\.|10\.|192\.168\.|0\.|169\.254\.)/.test(host)) return null;
   if (host === "0.0.0.0" || host === "[::1]" || host === "::1") return null;
+  if (isUrlShortenerHost(host)) return null;
 
   if (scheme === "http") {
     url.protocol = "https:";

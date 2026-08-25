@@ -205,4 +205,17 @@ describe("production schema security", () => {
     expect(occupancySql).not.toMatch(/create\s+view\s+public_.*occupancy/i);
     expect(occupancySql).toContain("after update of owner_broadcaster_id on channels");
   });
+
+  it("adds held_since without rewriting applied migrations", () => {
+    const holdingSql = readFileSync(
+      path.join(root, "supabase/migrations/005_channel_holding_timestamps.sql"),
+      "utf8",
+    );
+    expect(holdingSql).toContain("add column if not exists held_since timestamptz");
+    expect(holdingSql).toContain("held_since = now()");
+    expect(holdingSql).toContain(
+      "revoke all on function apply_capture(uuid, text, text, text, int) from public, anon, authenticated",
+    );
+    expect(holdingSql).not.toContain("drop table");
+  });
 });

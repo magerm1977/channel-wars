@@ -11,9 +11,14 @@ export default function AdvertisingPolicyPage() {
         <p>
           Channel Wars may reject or remove malware, phishing, scams, impersonation, illegal
           products, hateful content, explicit adult material, deceptive destinations, malicious
-          redirects, and anything that violates payment-processor rules.
+          redirects, URL shorteners used to hide destinations, and anything that violates
+          payment-processor rules.
         </p>
-        <p>Buying placement is not permission to run prohibited content.</p>
+        <p>
+          Report prohibited content using this page as the takedown path. Channel Wars may freeze
+          the channel or remove the current broadcast. Buying placement is not permission to run
+          prohibited content and does not guarantee visitor traffic.
+        </p>
       </div>
     </main>
   );
