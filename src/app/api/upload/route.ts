@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import sharp from "sharp";
 import { appConfig, isDemoMode } from "@/lib/config";
-import { getServiceClient } from "@/lib/supabase/admin";
-import { assertUploadsEnabled, UploadsDisabledError, UPLOADS_PAUSED_MESSAGE } from "@/lib/ops";
+import { encodeSafeLogo, storeEncodedLogo } from "@/lib/logo-ingest";
+import { assertUploadsEnabled, UploadsDisabledError } from "@/lib/ops";
 import { rejectIfLimited } from "@/lib/expensive-route";
 
 export const runtime = "nodejs";
@@ -41,23 +40,11 @@ export async function POST(request: Request) {
 
   try {
     const input = Buffer.from(await file.arrayBuffer());
-    const output = await sharp(input)
-      .rotate()
-      .resize(512, 512, { fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 82 })
-      .toBuffer();
-
+    const output = await encodeSafeLogo(input, file.type || "application/octet-stream");
     const path = `${crypto.randomUUID()}.webp`;
-    const supabase = getServiceClient();
-    const { error } = await supabase.storage.from(appConfig().logoBucket).upload(path, output, {
-      contentType: "image/webp",
-      upsert: false,
-    });
-    if (error) {
-      return NextResponse.json({ error: "Could not store logo." }, { status: 500 });
-    }
+    await storeEncodedLogo(output, path, false);
     return NextResponse.json({ path });
   } catch {
-    return NextResponse.json({ error: UPLOADS_PAUSED_MESSAGE }, { status: 503 });
+    return NextResponse.json({ error: "Use a PNG, JPEG, or WebP under 1 MB." }, { status: 400 });
   }
 }

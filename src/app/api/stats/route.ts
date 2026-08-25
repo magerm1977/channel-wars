@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 const schema = z.object({
   channelNumber: z.number().int(),
-  kind: z.enum(["impressions", "outbound_clicks", "x_clicks", "page_views"]),
+  kind: z.enum(["impressions", "page_views"]),
 });
 
 export async function POST(request: Request) {

@@ -19,6 +19,7 @@ export function emptyPublicState(): PublicState {
       currentValueCents: 0,
       nextCapturePriceCents: nextCapturePriceCents(0),
       captureCount: 0,
+      visitsSent: 0,
       firstClaimedAt: null,
       lastCapturedAt: null,
       frozen: false,

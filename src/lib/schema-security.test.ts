@@ -6,6 +6,14 @@ import { CHANNEL_IDENTITIES } from "./channel-identities";
 const root = process.cwd();
 const initSql = readFileSync(path.join(root, "supabase/migrations/001_init.sql"), "utf8");
 const storageSql = readFileSync(path.join(root, "supabase/migrations/002_storage.sql"), "utf8");
+const invokerSql = readFileSync(
+  path.join(root, "supabase/migrations/003_security_invoker_views.sql"),
+  "utf8",
+);
+const occupancySql = readFileSync(
+  path.join(root, "supabase/migrations/004_occupancy_visits.sql"),
+  "utf8",
+);
 
 function extractIdentitySeed(sql: string): string[] {
   const match = sql.match(/identities text\[\] := array\[([\s\S]*?)\];/);
@@ -117,5 +125,84 @@ describe("production schema security", () => {
     expect(storageSql).not.toMatch(/for insert/i);
     expect(storageSql).not.toMatch(/for update/i);
     expect(storageSql).not.toMatch(/for delete/i);
+  });
+
+  it("switches public views to security_invoker without table-wide SELECT", () => {
+    expect(invokerSql).toContain("with (security_invoker = true)");
+    expect(invokerSql).not.toMatch(/security_invoker\s*=\s*false/);
+    expect(invokerSql.match(/security_invoker = true/g)?.length).toBe(3);
+
+    expect(invokerSql).toContain("grant select (");
+    expect(invokerSql).not.toMatch(/grant\s+select\s+on\s+(broadcasters|channels|channel_events)\s+to/i);
+    expect(invokerSql).not.toMatch(/grant\s+(insert|update|delete|all)\s+on\s+(broadcasters|channels|channel_events)/i);
+
+    const grantBlocks = [...invokerSql.matchAll(/grant select \([\s\S]*?\) on \w+ to anon, authenticated;/gi)].map(
+      (match) => match[0],
+    );
+    expect(grantBlocks.length).toBe(3);
+    const granted = grantBlocks.join("\n").toLowerCase();
+    for (const leaked of [
+      "verified_email",
+      "stripe_customer_id",
+      "stripe_payment_intent_id",
+      "stripe_checkout_session_id",
+      "client_ip",
+      "user_agent",
+      "channel_version_before",
+      "terms_version",
+      "metadata",
+    ]) {
+      expect(granted).not.toContain(leaked);
+    }
+
+    expect(invokerSql).toMatch(/for select/i);
+    expect(invokerSql).not.toMatch(/for insert/i);
+    expect(invokerSql).not.toMatch(/for update/i);
+    expect(invokerSql).not.toMatch(/for delete/i);
+
+    expect(invokerSql).toContain(
+      "revoke all on function apply_capture(uuid, text, text, text, int) from public, anon, authenticated",
+    );
+    expect(invokerSql).toContain("revoke all on table payment_attempts from public, anon, authenticated");
+    expect(invokerSql).toContain("revoke all on table app_settings from public, anon, authenticated");
+    expect(invokerSql).toContain("grant select on public_broadcasters, public_channels, public_channel_events to anon, authenticated");
+  });
+
+  it("documents anon probes that must succeed and fail", () => {
+    const probes = readFileSync(path.join(root, "supabase/verify_anon.sql"), "utf8");
+    expect(probes).toContain("select count(*) from public_channels");
+    expect(probes).toContain("select count(*) from public_broadcasters");
+    expect(probes).toContain("select count(*) from public_channel_events");
+    expect(probes).toContain("select verified_email from broadcasters");
+    expect(probes).toContain("select stripe_customer_id from broadcasters");
+    expect(probes).toContain("select stripe_payment_intent_id");
+    expect(probes).toContain("select * from payment_attempts");
+    expect(probes).toContain("select client_ip, user_agent from payment_attempts");
+    expect(probes).toContain("update channels set owner_broadcaster_id");
+    expect(probes).toContain("update channels set next_capture_price_cents");
+    expect(probes).toContain("update channels set original_broadcaster_id");
+    expect(probes).toContain("insert into channel_events");
+    expect(probes).toContain("select apply_capture(");
+    expect(probes).toContain("update app_settings");
+    expect(probes).toContain("select * from channel_occupancy_stats");
+  });
+
+  it("keeps occupancy visit totals private and service-role only", () => {
+    expect(occupancySql).toContain("create table if not exists channel_occupancy_stats");
+    expect(occupancySql).toContain("alter table channel_occupancy_stats enable row level security");
+    expect(occupancySql).toContain(
+      "revoke all on table channel_occupancy_stats from public, anon, authenticated",
+    );
+    expect(occupancySql).toContain(
+      "revoke all on function increment_occupancy_visit(uuid, bigint, bigint) from public, anon, authenticated",
+    );
+    expect(occupancySql).toContain(
+      "grant execute on function increment_occupancy_visit(uuid, bigint, bigint) to service_role",
+    );
+    expect(occupancySql).not.toMatch(
+      /grant\s+(select|insert|update|delete|all).*channel_occupancy_stats[^;]*\b(anon|authenticated)/i,
+    );
+    expect(occupancySql).not.toMatch(/create\s+view\s+public_.*occupancy/i);
+    expect(occupancySql).toContain("after update of owner_broadcaster_id on channels");
   });
 });

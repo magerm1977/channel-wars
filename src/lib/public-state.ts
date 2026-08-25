@@ -1,8 +1,9 @@
 import { determineNetworkLeader, rankChannelsByValue } from "./ranking";
-import { CHANNEL_COUNT, CHANNEL_IDENTITIES } from "./channel-identities";
+import { CHANNEL_COUNT } from "./channel-identities";
 import { emptyPublicState } from "./empty-state";
 import { applyDevShowcase, demoPurchasesEnabled } from "./dev-fixtures";
 import { stripeConfigured, isDemoMode } from "./config";
+import { isControlledLogoUrl } from "./logo-ingest";
 import { hostFromUrl } from "./urls";
 import { getServiceClient } from "./supabase/admin";
 import {
@@ -16,10 +17,16 @@ import {
   peekPublicState,
   rememberPublicState,
 } from "./public-cache";
+import { mapPublicChannels } from "./map-public-channels";
+import { mapPublicActivity } from "./network-activity";
+import {
+  currentOccupancyVisitsByChannel,
+  lifetimeVisitsByBroadcaster,
+  type OccupancyVisitRow,
+} from "./visits-sent";
 import type {
   AppFlags,
   PublicBroadcaster,
-  PublicChannel,
   PublicState,
 } from "./types";
 
@@ -43,7 +50,7 @@ function toPublicBroadcaster(row: BroadcasterRow): PublicBroadcaster {
     hasWebsite: Boolean(row.website_url),
     hasX: Boolean(row.x_handle),
     xHandle: row.x_handle,
-    logoUrl: row.logo_url,
+    logoUrl: isControlledLogoUrl(row.logo_url) ? row.logo_url : null,
     websiteHost: row.website_url ? hostFromUrl(row.website_url) : null,
   };
 }
@@ -103,6 +110,8 @@ export async function loadPublicState(): Promise<PublicState> {
       { data: broadcasterRows, error: broadcasterError },
       { data: settingRows },
       { data: eventRows },
+      { data: channelIdRows },
+      { data: occupancyRows, error: occupancyError },
     ] = await Promise.all([
       supabase
         .from("public_channels")
@@ -116,9 +125,13 @@ export async function loadPublicState(): Promise<PublicState> {
       supabase.from("app_settings").select("key, value"),
       supabase
         .from("public_channel_events")
-        .select("id, event_type, channel_number, created_at, amount_cents")
+        .select("event_type, channel_number, created_at, amount_cents, broadcaster_id")
         .order("created_at", { ascending: false })
-        .limit(8),
+        .limit(24),
+      supabase.from("channels").select("id, number"),
+      supabase
+        .from("channel_occupancy_stats")
+        .select("channel_id, broadcaster_id, occupancy_ended_at, outbound_clicks, x_clicks"),
     ]);
 
     if (channelError || broadcasterError || !channelRows) {
@@ -148,29 +161,61 @@ export async function loadPublicState(): Promise<PublicState> {
       (settings.get("network_leader") as { broadcaster_id?: string } | null)?.broadcaster_id ??
       null;
 
-    const channels: PublicChannel[] = channelRows.map((row) => {
-      const owner = row.owner_broadcaster_id
-        ? (broadcasters.get(row.owner_broadcaster_id) ?? null)
-        : null;
-      const original = row.original_broadcaster_id
-        ? (broadcasters.get(row.original_broadcaster_id) ?? null)
-        : null;
-      const number = row.number as keyof typeof CHANNEL_IDENTITIES;
-      return {
-        number: row.number,
-        identity: CHANNEL_IDENTITIES[number] ?? row.identity,
-        owner,
-        original: original
-          ? { id: original.id, slug: original.slug, name: original.name }
-          : null,
-        currentValueCents: row.current_value_cents,
-        nextCapturePriceCents: row.next_capture_price_cents,
-        captureCount: row.capture_count,
-        firstClaimedAt: row.first_claimed_at,
-        lastCapturedAt: row.last_captured_at,
-        frozen: row.frozen,
-      };
-    });
+    const idToNumber = new Map(
+      (channelIdRows ?? []).map((row: { id: string; number: number }) => [String(row.id), row.number]),
+    );
+
+    let occupancyVisits: OccupancyVisitRow[] = (occupancyRows ?? [])
+      .map((row: {
+        channel_id: string;
+        broadcaster_id: string;
+        occupancy_ended_at: string | null;
+        outbound_clicks: number | null;
+        x_clicks: number | null;
+      }) => {
+        const channelNumber = idToNumber.get(String(row.channel_id));
+        if (!channelNumber) return null;
+        return {
+          channelNumber,
+          broadcasterId: String(row.broadcaster_id),
+          occupancyEndedAt: row.occupancy_ended_at,
+          outboundClicks: Number(row.outbound_clicks ?? 0),
+          xClicks: Number(row.x_clicks ?? 0),
+        };
+      })
+      .filter((row): row is OccupancyVisitRow => Boolean(row));
+
+    if (occupancyError) {
+      console.error("channel_occupancy_stats read failed", occupancyError);
+      const { data: legacyStats } = await supabase
+        .from("channel_stats")
+        .select("channel_id, outbound_clicks, x_clicks");
+      occupancyVisits = (legacyStats ?? [])
+        .map((row: {
+          channel_id: string;
+          outbound_clicks: number | null;
+          x_clicks: number | null;
+        }) => {
+          const channelNumber = idToNumber.get(String(row.channel_id));
+          const channel = (channelRows as Array<{ number: number; owner_broadcaster_id: string | null }>).find(
+            (item) => item.number === channelNumber,
+          );
+          if (!channelNumber || !channel?.owner_broadcaster_id) return null;
+          return {
+            channelNumber,
+            broadcasterId: String(channel.owner_broadcaster_id),
+            occupancyEndedAt: null,
+            outboundClicks: Number(row.outbound_clicks ?? 0),
+            xClicks: Number(row.x_clicks ?? 0),
+          };
+        })
+        .filter((row): row is OccupancyVisitRow => Boolean(row));
+    }
+
+    const visitsByChannel = currentOccupancyVisitsByChannel(occupancyVisits);
+    const lifetimeVisits = lifetimeVisitsByBroadcaster(occupancyVisits);
+
+    const channels = mapPublicChannels(channelRows, broadcasters, visitsByChannel);
 
     const ownedSnapshots = channels
       .filter((c) => c.owner)
@@ -208,6 +253,7 @@ export async function loadPublicState(): Promise<PublicState> {
           broadcaster,
           channelsControlled: r.channelsControlled,
           totalValueCents: r.totalValueCents,
+          visitsSent: lifetimeVisits.get(r.broadcasterId) ?? 0,
         };
       })
       .filter((r): r is NonNullable<typeof r> => Boolean(r));
@@ -237,16 +283,11 @@ export async function loadPublicState(): Promise<PublicState> {
         broadcasterRanks,
         channelRanks,
         flags,
-        recentEvents: (eventRows ?? []).map((row: Record<string, unknown>) => ({
-          id: String(row.id),
-          type: String(row.event_type),
-          channelNumber:
-            typeof row.channel_number === "number"
-              ? row.channel_number
-              : Number(row.channel_number ?? NaN) || null,
-          createdAt: String(row.created_at),
-          headline: String(row.event_type).replaceAll("_", " ").toUpperCase(),
-        })),
+        recentEvents: mapPublicActivity(
+          (eventRows ?? []) as Record<string, unknown>[],
+          new Map((broadcasterRows ?? []).map((row) => [String(row.id), String(row.name)])),
+          8,
+        ),
       },
       "live",
     );

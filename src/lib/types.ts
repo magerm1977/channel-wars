@@ -1,3 +1,5 @@
+import type { PublicActivityEvent } from "./network-activity";
+
 export type PublicBroadcaster = {
   id: string;
   slug: string;
@@ -18,6 +20,7 @@ export type PublicChannel = {
   currentValueCents: number;
   nextCapturePriceCents: number;
   captureCount: number;
+  visitsSent: number;
   firstClaimedAt: string | null;
   lastCapturedAt: string | null;
   frozen: boolean;
@@ -34,6 +37,7 @@ export type PublicRank = {
   broadcaster: PublicBroadcaster;
   channelsControlled: number;
   totalValueCents: number;
+  visitsSent: number;
 };
 
 export type PublicChannelRank = {
@@ -64,7 +68,7 @@ export type PublicState = {
   broadcasterRanks: PublicRank[];
   channelRanks: PublicChannelRank[];
   flags: AppFlags;
-  recentEvents: PublicEvent[];
+  recentEvents: PublicActivityEvent[];
   payments: {
     stripeConfigured: boolean;
     demoPurchases: boolean;
@@ -72,14 +76,6 @@ export type PublicState = {
   debug?: {
     showcase: boolean;
   };
-};
-
-export type PublicEvent = {
-  id: string;
-  type: string;
-  channelNumber: number | null;
-  createdAt: string;
-  headline: string;
 };
 
 export type KillSwitches = AppFlags & {

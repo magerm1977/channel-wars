@@ -3,10 +3,12 @@ import { isDemoMode, stripeConfigured, appConfig } from "@/lib/config";
 import * as DevFixtures from "@/lib/dev-fixtures";
 import { loadPublicState } from "@/lib/public-state";
 import { parsedDestinations, checkoutPayloadSchema, slugFromName } from "@/lib/validation";
+import { shouldReuseBroadcaster } from "@/lib/checkout-broadcaster";
 import { TERMS_VERSION } from "@/lib/terms";
 import { getServiceClient } from "@/lib/supabase/admin";
-import { getStripe, stripePaymentSettings } from "@/lib/stripe";
+import { getStripe, stripePaymentSettings, STRIPE_PLACEMENT_TAX_CODE } from "@/lib/stripe";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { isTrustedUploadPath } from "@/lib/logo-ingest";
 import { isBlockedHost, hostFromUrl } from "@/lib/urls";
 import {
   assertPurchasesEnabled,
@@ -101,25 +103,30 @@ export async function POST(request: Request) {
   }
 
   let logoUrl: string | null = null;
-  if (payload.logoPath) {
-    const { data } = supabase.storage.from(appConfig().logoBucket).getPublicUrl(payload.logoPath);
-    logoUrl = data.publicUrl;
+  try {
+    if (isTrustedUploadPath(payload.logoPath)) {
+      const { data } = supabase.storage.from(appConfig().logoBucket).getPublicUrl(payload.logoPath);
+      logoUrl = data.publicUrl;
+    }
+  } catch {
+    logoUrl = null;
   }
 
   const slugBase = slugFromName(payload.name);
   const slug = `${slugBase}-${Math.random().toString(36).slice(2, 6)}`;
 
-  const { data: existing } = await supabase
+  const { data: existingRows } = await supabase
     .from("broadcasters")
-    .select("id, status")
-    .eq("verified_email", payload.email.toLowerCase())
-    .maybeSingle();
+    .select("id, status, name")
+    .eq("verified_email", payload.email.toLowerCase());
 
-  if (existing?.status === "disabled" || existing?.status === "removed") {
+  const existingList = existingRows ?? [];
+  if (existingList.some((row) => row.status === "disabled" || row.status === "removed")) {
     return NextResponse.json({ error: "This broadcaster cannot purchase placement." }, { status: 403 });
   }
 
-  let broadcasterId = existing?.id as string | undefined;
+  const matching = existingList.find((row) => shouldReuseBroadcaster(row.name, payload.name));
+  let broadcasterId = matching?.id as string | undefined;
   if (broadcasterId) {
     await supabase
       .from("broadcasters")
@@ -206,6 +213,7 @@ export async function POST(request: Request) {
             name: `CH${channel.number} promotional placement`,
             description:
               "Temporary advertising placement on Channel Wars. Not an investment. Placement can be captured by another broadcaster at the next displayed price.",
+            tax_code: STRIPE_PLACEMENT_TAX_CODE,
           },
         },
       },
@@ -223,6 +231,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ url: session.url });
   } catch (error) {
     console.error(error);
+    if (process.env.NODE_ENV !== "production") {
+      const detail = error instanceof Error ? error.message : "Stripe checkout failed.";
+      return NextResponse.json(
+        { error: `Stripe checkout failed: ${detail}` },
+        { status: 503 },
+      );
+    }
     return NextResponse.json({ error: PURCHASES_PAUSED_MESSAGE }, { status: 503 });
   }
 }

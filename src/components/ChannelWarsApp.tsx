@@ -5,12 +5,15 @@ import { Television } from "./crt/Television";
 import { BroadcastScreen } from "./crt/BroadcastScreen";
 import { ChannelGrid } from "./ChannelGrid";
 import { CaptureSheet } from "./CaptureSheet";
+import { NetworkActivity } from "./NetworkActivity";
 import { CHANNEL_COUNT } from "@/lib/channel-identities";
 import { formatUsdFromCents } from "@/lib/pricing";
+import { formatVisitsSent } from "@/lib/visits-sent";
 import { shareTextForChannel, xIntentUrl } from "@/lib/share";
 import { wrapChannelNumber, channelFromPathname } from "@/lib/channel-tune";
 import { CHECKOUT_UNAVAILABLE_MESSAGE, buildDevNetwork } from "@/lib/dev-fixtures";
 import { TV_STATIC_SOUND_SRC } from "@/lib/security-headers";
+import { TUNE_STATIC_MS, UNCLAIMED_STATIC_VOLUME, shouldPlayStatic } from "@/lib/tv-static";
 import type { PublicState } from "@/lib/types";
 
 type Props = {
@@ -19,12 +22,10 @@ type Props = {
 };
 
 function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined") return false;
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function syncChannelUrl(channelNumber: number) {
-  if (typeof window === "undefined") return;
   const next = `/channel/${channelNumber}`;
   if (window.location.pathname !== next || window.location.search) {
     window.history.pushState({ channelNumber }, "", next);
@@ -38,9 +39,9 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [powerOn, setPowerOn] = useState(true);
   const [leaderGlitch, setLeaderGlitch] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(false);
   const tuneGeneration = useRef(0);
   const staticAudioRef = useRef<HTMLAudioElement | null>(null);
-  const staticUnlockedRef = useRef(false);
 
   const channel = useMemo(
     () => state.channels.find((item) => item.number === channelNumber) ?? state.channels[0],
@@ -79,39 +80,47 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
     return () => window.clearInterval(id);
   }, []);
 
-  function unlockNoSignalStatic() {
-    staticUnlockedRef.current = true;
-    syncNoSignalStatic();
-  }
-
-  function syncNoSignalStatic() {
+  function stopStaticAudio() {
     const audio = staticAudioRef.current;
     if (!audio) return;
-    const shouldPlay =
-      staticUnlockedRef.current &&
-      !channel.owner &&
-      !prefersReducedMotion() &&
-      document.visibilityState === "visible";
-    if (shouldPlay) {
-      audio.volume = 0.28;
-      void audio.play().catch(() => undefined);
-    } else {
-      audio.pause();
+    audio.pause();
+    try {
+      audio.currentTime = 0;
+    } catch {
+      /* jsdom */
     }
   }
 
-  useEffect(() => {
-    syncNoSignalStatic();
-  }, [channel.number, channel.owner]);
+  function syncStaticAudio() {
+    const audio = staticAudioRef.current;
+    if (!audio) return;
+    const play = shouldPlayStatic({
+      soundEnabled,
+      reducedMotion: prefersReducedMotion(),
+      visible: document.visibilityState === "visible",
+      tuning,
+      claimed: Boolean(channel.owner),
+    });
+    if (!play) {
+      stopStaticAudio();
+      return;
+    }
+    audio.volume = UNCLAIMED_STATIC_VOLUME;
+    void audio.play().catch(() => undefined);
+  }
 
   useEffect(() => {
-    const onVisibility = () => syncNoSignalStatic();
+    syncStaticAudio();
+  }, [channel.number, channel.owner, soundEnabled, tuning]);
+
+  useEffect(() => {
+    const onVisibility = () => syncStaticAudio();
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
-      staticAudioRef.current?.pause();
+      stopStaticAudio();
     };
-  }, [channel.number, channel.owner]);
+  }, [channel.number, channel.owner, soundEnabled, tuning]);
 
   useEffect(() => {
     if (state.availability === "unavailable") return;
@@ -124,7 +133,6 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
   }, [channelNumber, state.availability, state.mode]);
 
   function tune(next: number) {
-    unlockNoSignalStatic();
     const wrapped = wrapChannelNumber(next);
     setChannelNumber(wrapped);
     syncChannelUrl(wrapped);
@@ -136,7 +144,16 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
     setTuning(true);
     window.setTimeout(() => {
       if (tuneGeneration.current === generation) setTuning(false);
-    }, 180);
+    }, TUNE_STATIC_MS);
+  }
+
+  function toggleSound() {
+    if (soundEnabled) {
+      stopStaticAudio();
+      setSoundEnabled(false);
+      return;
+    }
+    setSoundEnabled(true);
   }
 
   const networkDown = state.availability === "unavailable";
@@ -150,7 +167,6 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
   );
 
   const share = shareTextForChannel(channel, state.leader?.broadcaster.name ?? null);
-  const leaderShare = state.leader ? `${state.leader.channelsControlled}/69` : null;
 
   return (
     <div className="pb-16">
@@ -180,7 +196,7 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
         <Television
           channelNumber={channel.number}
           leaderName={state.leader?.broadcaster.name ?? null}
-          leaderShare={leaderShare}
+          leaderChannels={state.leader?.channelsControlled ?? null}
           leaderGlitch={leaderGlitch}
           staticHeavy={tuning}
           powerOn={powerOn}
@@ -195,21 +211,13 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
         <button
           type="button"
           data-testid="claim-cta"
-          onClick={() => {
-            unlockNoSignalStatic();
-            setSheetOpen(true);
-          }}
+          onClick={() => setSheetOpen(true)}
           className="display w-full rounded-sm bg-amber-500 px-4 py-3 text-black shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
         >
           {channel.owner
             ? `⚔ DECLARE WAR — ${formatUsdFromCents(channel.nextCapturePriceCents)}`
             : `CLAIM THIS CHANNEL — ${formatUsdFromCents(channel.nextCapturePriceCents)}`}
         </button>
-        {channel.original ? (
-          <p data-testid="original-broadcaster" className="text-[10px] tracking-[0.2em] text-[#6b6458]">
-            ORIGINAL BROADCASTER · {channel.original.name}
-          </p>
-        ) : null}
         {state.debug?.showcase ? (
           <button
             type="button"
@@ -236,13 +244,23 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
               : CHECKOUT_UNAVAILABLE_MESSAGE}
           </p>
         ) : null}
-        <div className="flex flex-wrap justify-center gap-3 text-sm">
-          <a className="text-amber-300 underline-offset-4 hover:underline" href={xIntentUrl(share)}>
+        <div className="relative z-30 flex w-full flex-wrap items-center justify-center gap-x-4 gap-y-2 overflow-visible text-sm">
+          <button
+            type="button"
+            data-testid="sound-toggle"
+            aria-pressed={soundEnabled}
+            aria-label={soundEnabled ? "Mute TV static" : "Enable TV static"}
+            className="inline-block shrink-0 text-amber-200 underline decoration-amber-200/80 underline-offset-4 hover:text-amber-100"
+            onClick={toggleSound}
+          >
+            {soundEnabled ? "SOUND ON" : "SOUND OFF"}
+          </button>
+          <a className="shrink-0 text-amber-300 underline-offset-4 hover:underline" href={xIntentUrl(share)}>
             Share on X
           </a>
           <button
             type="button"
-            className="text-[#c8bfb0] underline-offset-4 hover:underline"
+            className="shrink-0 text-[#c8bfb0] underline-offset-4 hover:underline"
             onClick={() =>
               void navigator.clipboard.writeText(`${window.location.origin}/channel/${channel.number}`)
             }
@@ -280,11 +298,16 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
             {state.broadcasterRanks.length === 0 ? (
               <li className="text-[#8a8173]">No networks on the air yet.</li>
             ) : (
-              state.broadcasterRanks.map((row) => (
-                <li key={row.broadcaster.id}>
-                  #{row.rank} {row.broadcaster.name} — {row.channelsControlled}/69
-                </li>
-              ))
+              state.broadcasterRanks.map((row) => {
+                const isLeader = state.leader?.broadcaster.id === row.broadcaster.id;
+                return (
+                  <li key={row.broadcaster.id} data-testid={isLeader ? "leaderboard-leader" : undefined}>
+                    {isLeader ? "★ " : `#${row.rank} `}
+                    {row.broadcaster.name} — {row.channelsControlled}/69 — {formatVisitsSent(row.visitsSent)}
+                    {isLeader ? " — NETWORK LEADER" : ""}
+                  </li>
+                );
+              })
             )}
           </ol>
         </div>
@@ -303,6 +326,8 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
           </ol>
         </div>
       </section>
+
+      <NetworkActivity events={state.recentEvents} generatedAt={state.generatedAt} />
 
       <section className="mx-auto mt-14 max-w-2xl px-4 pb-8">
         <h2 className="display text-center text-sm tracking-[0.3em] text-amber-500">HOW IT WORKS</h2>

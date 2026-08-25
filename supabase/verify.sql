@@ -28,7 +28,7 @@ where grantee in ('anon', 'authenticated')
   and table_schema = 'public'
   and table_name in (
     'broadcasters', 'channels', 'channel_events', 'payment_attempts',
-    'processed_stripe_events', 'channel_stats', 'app_settings',
+    'processed_stripe_events', 'channel_stats', 'channel_occupancy_stats', 'app_settings',
     'blocked_domains', 'admin_audit'
   );
 -- 0 rows
@@ -44,7 +44,7 @@ select p.proname
 from pg_proc p
 join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public'
-  and p.proname in ('apply_capture', 'refresh_network_leader', 'increment_channel_stat')
+  and p.proname in ('apply_capture', 'refresh_network_leader', 'increment_channel_stat', 'increment_occupancy_visit')
   and has_function_privilege('anon', p.oid, 'EXECUTE');
 -- 0 rows
 

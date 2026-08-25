@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { PublicChannel } from "@/lib/types";
 import { formatUsdFromCents } from "@/lib/pricing";
+import { formatCrtVisitsSent } from "@/lib/visits-sent";
 import { brandInitials } from "@/lib/standings";
 
 type Props = {
@@ -45,23 +46,27 @@ export function BroadcastScreen({ channel, tuning }: Props) {
           >
             <span className="on-air-dot">●</span> ON AIR
           </p>
-          {owner.logoUrl && !logoFailed ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              data-testid="crt-logo"
-              src={owner.logoUrl}
-              alt={`${owner.name} logo`}
-              onError={() => setFailedLogoKey(logoKey)}
-              className="mt-1.5 max-h-14 max-w-[42%] object-contain sm:max-h-16"
-            />
-          ) : (
-            <div
-              data-testid="crt-logo-fallback"
-              className="mt-1.5 flex h-12 w-12 items-center justify-center rounded-sm border border-[#1e8a38] bg-[#07140c] text-sm tracking-[0.2em] text-[#5dff7a] sm:h-14 sm:w-14"
-            >
-              {brandInitials(owner.name)}
-            </div>
-          )}
+          <div className="mt-1.5 flex h-12 w-[7.5rem] shrink-0 items-center justify-center sm:h-14 sm:w-36">
+            {owner.logoUrl && !logoFailed ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                data-testid="crt-logo"
+                src={owner.logoUrl}
+                alt=""
+                width={144}
+                height={56}
+                onError={() => setFailedLogoKey(logoKey)}
+                className="h-12 w-[7.5rem] object-contain object-center sm:h-14 sm:w-36"
+              />
+            ) : (
+              <div
+                data-testid="crt-logo-fallback"
+                className="flex h-12 w-12 items-center justify-center rounded-sm border border-[#1e8a38] bg-[#07140c] text-sm tracking-[0.2em] text-[#5dff7a] sm:h-14 sm:w-14"
+              >
+                {brandInitials(owner.name)}
+              </div>
+            )}
+          </div>
           <p
             data-testid="crt-advertiser"
             className="display mt-1 text-base text-white sm:text-xl"
@@ -106,8 +111,19 @@ export function BroadcastScreen({ channel, tuning }: Props) {
           >
             CHANNEL VALUE · {formatUsdFromCents(channel.currentValueCents)}
           </p>
-          {channel.original && channel.original.id === owner.id ? (
-            <p className="text-[8px] tracking-[0.16em] text-[#6b6458]">ORIGINAL BROADCASTER</p>
+          <p
+            data-testid="visits-sent"
+            className="text-[10px] tracking-[0.18em] text-[#8a8173]"
+          >
+            {formatCrtVisitsSent(channel.visitsSent)}
+          </p>
+          {channel.original ? (
+            <p
+              data-testid="original-broadcaster"
+              className="text-[8px] tracking-[0.16em] text-[#6b6458]"
+            >
+              ORIGINAL BROADCASTER · {channel.original.name}
+            </p>
           ) : null}
         </>
       ) : (

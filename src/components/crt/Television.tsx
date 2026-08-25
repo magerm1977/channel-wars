@@ -7,7 +7,7 @@ type Props = {
   channelNumber: number;
   children: ReactNode;
   leaderName: string | null;
-  leaderShare: string | null;
+  leaderChannels: number | null;
   leaderGlitch: boolean;
   staticHeavy: boolean;
   powerOn: boolean;
@@ -19,15 +19,14 @@ export function Television({
   channelNumber,
   children,
   leaderName,
-  leaderShare,
+  leaderChannels,
   leaderGlitch,
   staticHeavy,
   powerOn,
   onPrev,
   onNext,
 }: Props) {
-  const brand = leaderName ? leaderName : "CHANNEL WARS";
-  const meta = leaderName ? `NETWORK LEADER · ${leaderShare}` : "CW-69";
+  const hasLeader = Boolean(leaderName && leaderChannels && leaderChannels >= 2);
 
   return (
     <div className={styles.scene}>
@@ -72,12 +71,20 @@ export function Television({
         </div>
         <div className={styles.deck}>
           <div className={styles.speaker} aria-hidden="true" />
-          <div className={`${styles.badge} ${leaderGlitch ? styles.badgeSwap : ""}`} data-testid="tv-badge">
+          <div
+            className={`${styles.badge} ${hasLeader ? styles.trophy : ""} ${leaderGlitch ? styles.badgeSwap : ""}`}
+            data-testid="tv-badge"
+          >
             <div className={styles.badgeName} data-testid="tv-badge-name">
-              {brand}
+              {hasLeader ? leaderName : "CHANNEL WARS"}
             </div>
+            {hasLeader ? (
+              <div className={styles.badgeTitle} data-testid="tv-badge-title">
+                ★ NETWORK LEADER ★
+              </div>
+            ) : null}
             <div className={styles.badgeMeta} data-testid="tv-badge-meta">
-              {meta}
+              {hasLeader ? `CONTROLS ${leaderChannels} / 69` : "CW-69"}
             </div>
           </div>
           <div className={styles.speaker} aria-hidden="true" />

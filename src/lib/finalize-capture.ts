@@ -1,4 +1,5 @@
 import { revalidatePath } from "next/cache";
+import { fillBroadcasterLogoIfMissing } from "./logo-discover";
 import { nextCapturePriceCents } from "./pricing";
 import { invalidatePublicStateCache } from "./public-cache";
 import { getServiceClient } from "./supabase/admin";
@@ -12,7 +13,7 @@ export async function finalizePaidAttempt(params: {
   const supabase = getServiceClient();
   const { data: attempt, error } = await supabase
     .from("payment_attempts")
-    .select("id, channel_id, expected_version, channels(capture_count)")
+    .select("id, channel_id, broadcaster_id, expected_version, channels(capture_count)")
     .eq("id", params.attemptId)
     .maybeSingle();
 
@@ -44,11 +45,26 @@ export async function finalizePaidAttempt(params: {
   };
 
   if (result.status === "captured") {
-    invalidatePublicStateCache();
-    revalidatePath("/");
-    revalidatePath("/api/public-state");
-    if (result.channel_number) {
-      revalidatePath(`/channel/${result.channel_number}`);
+    const revalidatePublic = () => {
+      invalidatePublicStateCache();
+      revalidatePath("/");
+      revalidatePath("/api/public-state");
+      if (result.channel_number) {
+        revalidatePath(`/channel/${result.channel_number}`);
+      }
+    };
+    revalidatePublic();
+    const broadcasterId = (attempt as { broadcaster_id?: string }).broadcaster_id;
+    if (broadcasterId) {
+      const discovery = fillBroadcasterLogoIfMissing(broadcasterId)
+        .then((updated) => {
+          if (updated) revalidatePublic();
+        })
+        .catch(() => undefined);
+      await Promise.race([
+        discovery,
+        new Promise<void>((resolve) => setTimeout(resolve, 3000)),
+      ]);
     }
   }
 

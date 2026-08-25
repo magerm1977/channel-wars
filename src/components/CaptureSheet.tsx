@@ -31,6 +31,7 @@ export function CaptureSheet({
   const [error, setError] = useState<string | null>(null);
   const [demoMessage, setDemoMessage] = useState<string | null>(null);
   const [logoPath, setLogoPath] = useState<string | null>(null);
+  const [logoHint, setLogoHint] = useState<string | null>(null);
 
   if (!open) return null;
 
@@ -160,6 +161,43 @@ export function CaptureSheet({
             Email {checkoutReady ? "(required for checkout)" : "(optional until checkout is live)"}
             <input type="email" name="email" required={checkoutReady} className="rounded-sm border border-[#3a3228] bg-[#070605] px-2.5 py-2 text-[#e8e0d0]" />
           </label>
+          <label className="grid gap-1 text-sm">
+            Logo (optional)
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="text-xs text-[#8a8173]"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (!file) {
+                  setLogoPath(null);
+                  setLogoHint(null);
+                  return;
+                }
+                const body = new FormData();
+                body.append("file", file);
+                void fetch("/api/upload", { method: "POST", body })
+                  .then(async (response) => {
+                    const data = (await response.json()) as { path?: string; error?: string };
+                    if (!response.ok || !data.path) {
+                      setLogoPath(null);
+                      setLogoHint("Logo skipped. Initials or the website icon will be used instead.");
+                      return;
+                    }
+                    setLogoPath(data.path);
+                    setLogoHint("Logo ready.");
+                  })
+                  .catch(() => {
+                    setLogoPath(null);
+                    setLogoHint("Logo skipped. Initials or the website icon will be used instead.");
+                  });
+              }}
+            />
+            <span className="text-[11px] text-[#6b6458]">
+              PNG, JPEG, or WebP. Not required — we can use your website icon, or initials.
+            </span>
+          </label>
+          {logoHint ? <p className="text-xs text-[#8a8173]">{logoHint}</p> : null}
           <label className="flex items-start gap-2 text-sm">
             <input required type="checkbox" name="terms" className="mt-1" />
             <span>{CLAIM_TERMS_LABEL}</span>

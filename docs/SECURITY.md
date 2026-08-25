@@ -17,17 +17,25 @@
 
 ## RLS
 
-Enable RLS on every sensitive table. Anon and authenticated must not receive table `SELECT`/`INSERT`/`UPDATE`/`DELETE` on:
+Enable RLS on every sensitive table. Anon and authenticated have **no** INSERT/UPDATE/DELETE policies.
 
-`broadcasters`, `channels`, `channel_events`, `payment_attempts`, `processed_stripe_events`, `channel_stats`, `app_settings`, `blocked_domains`, `admin_audit`.
+Public reads use `public_channels`, `public_broadcasters`, and `public_channel_events` with `security_invoker = true` (Supabase linter). Those views run as the caller, so callers receive **column-level SELECT** only on sanitized fields:
 
-Public reads go through `public_channels`, `public_broadcasters`, and `public_channel_events` only. Those views omit verified emails, Stripe IDs, IPs, user agents, terms records, and internal versions.
+- `broadcasters`: identity/public profile columns, not `verified_email` or `stripe_customer_id`
+- `channels`: public board columns, not `version`
+- `channel_events`: spectator fields, not Stripe IDs, IP, user agent, terms, metadata, or versions
 
-`apply_capture` and `refresh_network_leader` are executable by `service_role` only. After a successful capture the database recalculates Network Leader; browsers cannot write `network_leader`.
+RLS SELECT policies:
 
-`channel_stats` has no public view. Analytics stay server-side.
+- active broadcasters only
+- all channel rows (the public board)
+- channel events without extra sensitive columns
 
-Raw table access from the browser must fail. Service role performs trusted writes.
+No SELECT grants or policies on `payment_attempts`, `processed_stripe_events`, `channel_stats`, `app_settings`, `blocked_domains`, or `admin_audit`.
+
+`apply_capture`, `refresh_network_leader`, and `increment_channel_stat` are executable by `service_role` only.
+
+Direct `SELECT *` on raw tables fails for anon because ungranted columns exist. Prefer the public views from the anon key.
 
 ## Uploads
 

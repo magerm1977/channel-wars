@@ -141,6 +141,44 @@ describe("atomic capture", () => {
     expect(state.channels.get(42)?.version).toBe(1);
   });
 
+  it("updates only the captured channel's owner", () => {
+    const state = engine(3);
+    applyCapture(
+      state,
+      attempt({
+        id: "c1",
+        channelNumber: 1,
+        broadcasterId: "coach",
+        stripeEventId: "e1",
+        expectedVersion: 0,
+      }),
+    );
+    applyCapture(
+      state,
+      attempt({
+        id: "c2",
+        channelNumber: 2,
+        broadcasterId: "coach",
+        stripeEventId: "e2",
+        expectedVersion: 0,
+      }),
+    );
+    applyCapture(
+      state,
+      attempt({
+        id: "c3",
+        channelNumber: 3,
+        broadcasterId: "sparrow",
+        stripeEventId: "e3",
+        expectedVersion: 0,
+      }),
+    );
+    expect(state.channels.get(1)?.ownerId).toBe("coach");
+    expect(state.channels.get(1)?.originalOwnerId).toBe("coach");
+    expect(state.channels.get(2)?.ownerId).toBe("coach");
+    expect(state.channels.get(3)?.ownerId).toBe("sparrow");
+  });
+
   it("does not overwrite on a stale expected version", () => {
     const state = engine();
     state.channels.set(42, createEmptyChannel(42));

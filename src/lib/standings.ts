@@ -4,6 +4,7 @@ import type { PublicBroadcaster, PublicState } from "./types";
 export function applyStandings(
   state: PublicState,
   previousLeaderId: string | null = state.leader?.broadcaster.id ?? null,
+  lifetimeVisitsByBroadcaster: Map<string, number> = new Map(),
 ): PublicState {
   const owned = state.channels.filter((channel) => channel.owner);
   const snapshots = owned.map((channel) => ({
@@ -51,6 +52,11 @@ export function applyStandings(
           broadcaster,
           channelsControlled: rank.channelsControlled,
           totalValueCents: rank.totalValueCents,
+          visitsSent:
+            lifetimeVisitsByBroadcaster.get(rank.broadcasterId) ??
+            owned
+              .filter((channel) => channel.owner?.id === rank.broadcasterId)
+              .reduce((sum, channel) => sum + channel.visitsSent, 0),
         };
       })
       .filter((row): row is NonNullable<typeof row> => Boolean(row)),

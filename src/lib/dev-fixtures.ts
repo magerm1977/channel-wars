@@ -99,6 +99,7 @@ function clearDevOwners(channel: PublicChannel): PublicChannel {
     currentValueCents: 0,
     nextCapturePriceCents: FIRST_CLAIM_CENTS,
     captureCount: 0,
+    visitsSent: 0,
     firstClaimedAt: null,
     lastCapturedAt: null,
   };

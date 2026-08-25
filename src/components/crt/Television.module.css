@@ -218,7 +218,8 @@
 
 .badge {
   text-align: center;
-  min-width: 168px;
+  min-width: 0;
+  max-width: min(240px, 72vw);
   padding: 7px 12px 8px;
   border-radius: 3px;
   background:
@@ -229,23 +230,57 @@
     0 1px 0 #3a3228;
 }
 
-.badgeName,
+.trophy {
+  padding: 9px 14px 10px;
+  background:
+    linear-gradient(180deg, #4a3a1c 0%, #2a2112 38%, #1a150c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 150, 0.45),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.65),
+    0 0 10px rgba(232, 163, 23, 0.22),
+    0 1px 0 #6a5428;
+}
+
 .badgeName {
   font-family: var(--font-share-tech), monospace;
   color: #e4d2a8;
-  letter-spacing: 0.22em;
-  font-size: 13px;
+  letter-spacing: 0.18em;
+  font-size: 12px;
+  line-height: 1.2;
   text-transform: uppercase;
   text-shadow: 0 1px 0 #000;
+  overflow-wrap: anywhere;
 }
 
-.badgeMeta,
+.trophy .badgeName {
+  color: #f3dd9a;
+  letter-spacing: 0.16em;
+  font-size: 13px;
+  text-shadow:
+    0 1px 0 #3a2a08,
+    0 0 8px rgba(232, 163, 23, 0.35);
+}
+
+.badgeTitle {
+  color: #e8a317;
+  font-size: 8px;
+  letter-spacing: 0.18em;
+  margin-top: 4px;
+  text-transform: uppercase;
+  text-shadow: 0 0 6px rgba(232, 163, 23, 0.4);
+}
+
 .badgeMeta {
   color: #9a6a12;
   font-size: 8px;
-  letter-spacing: 0.28em;
+  letter-spacing: 0.22em;
   margin-top: 3px;
   text-transform: uppercase;
+}
+
+.trophy .badgeMeta {
+  color: #c4922a;
+  letter-spacing: 0.16em;
 }
 
 .badgeSwap .badgeName,
