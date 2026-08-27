@@ -1,15 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   formatPromoTickerLabel,
   livePromoItems,
+  promoMarqueeTiles,
+  tilePromoItems,
   type PromoTickerItem,
 } from "@/lib/promo-items";
 import type { PublicChannel } from "@/lib/types";
 
 const TONE_SESSION_KEY = "cw_ebs_tone_played";
 const MUTE_SESSION_KEY = "cw_ebs_tone_muted";
+/** Keep crawl speed roughly constant as content width changes. */
+const CRAWL_PX_PER_SEC = 42;
 
 type Props = {
   channels: PublicChannel[];
@@ -20,7 +24,9 @@ function playEbsToneOnce() {
     if (sessionStorage.getItem(MUTE_SESSION_KEY) === "1") return;
     if (sessionStorage.getItem(TONE_SESSION_KEY) === "1") return;
     sessionStorage.setItem(TONE_SESSION_KEY, "1");
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return;
     const ctx = new Ctx();
     const now = ctx.currentTime;
@@ -49,30 +55,106 @@ function playEbsToneOnce() {
   }
 }
 
-function CrawlTrack({ items }: { items: PromoTickerItem[] }) {
-  const labels = items.map((item) => ({
-    item,
-    label: formatPromoTickerLabel(item),
-  }));
-  // Duplicate for seamless loop
-  const sequence = [...labels, ...labels];
+function PromoLink({
+  item,
+  label,
+  decorative,
+}: {
+  item: PromoTickerItem;
+  label: string;
+  decorative?: boolean;
+}) {
+  const external = item.href.startsWith("/go/") || item.href.startsWith("/x/");
   return (
-    <div className="ebs-track flex w-max gap-10 whitespace-nowrap px-4">
-      {sequence.map(({ item, label }, index) => (
-        <a
-          key={`${item.channelNumber}-${index}`}
-          href={item.href}
-          target={item.href.startsWith("/go/") || item.href.startsWith("/x/") ? "_blank" : undefined}
-          rel={item.href.startsWith("/go/") || item.href.startsWith("/x/") ? "noopener noreferrer" : undefined}
-          className="display inline-flex items-center gap-2 text-[11px] tracking-[0.18em] text-[#1a1208] hover:underline sm:text-xs"
-          data-testid="ebs-ticker-item"
-        >
-          <span aria-hidden className="text-[#7a1c12]">
-            ◆
-          </span>
-          {label}
-        </a>
+    <a
+      href={item.href}
+      target={external ? "_blank" : undefined}
+      rel={external ? "noopener noreferrer" : undefined}
+      tabIndex={decorative ? -1 : undefined}
+      aria-hidden={decorative || undefined}
+      className="display inline-flex shrink-0 items-center gap-2 text-[11px] tracking-[0.18em] text-[#1a1208] hover:underline sm:text-xs"
+      data-testid={decorative ? undefined : "ebs-ticker-item"}
+    >
+      <span aria-hidden className="text-[#7a1c12]">
+        ◆
+      </span>
+      {label}
+    </a>
+  );
+}
+
+function CrawlSegment({
+  items,
+  decorative,
+  segmentRef,
+}: {
+  items: PromoTickerItem[];
+  decorative?: boolean;
+  segmentRef?: RefObject<HTMLDivElement | null>;
+}) {
+  return (
+    <div ref={segmentRef} className="ebs-segment" aria-hidden={decorative || undefined}>
+      {items.map((item, index) => (
+        <PromoLink
+          key={`${decorative ? "dup" : "live"}-${item.channelNumber}-${index}`}
+          item={item}
+          label={formatPromoTickerLabel(item)}
+          decorative={decorative}
+        />
       ))}
+    </div>
+  );
+}
+
+function CrawlTrack({ items }: { items: PromoTickerItem[] }) {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const segmentRef = useRef<HTMLDivElement | null>(null);
+  const [tiles, setTiles] = useState(() => promoMarqueeTiles(items.length));
+  const [durationSec, setDurationSec] = useState(40);
+
+  const segmentItems = useMemo(() => tilePromoItems(items, tiles), [items, tiles]);
+
+  useEffect(() => {
+    setTiles(promoMarqueeTiles(items.length));
+  }, [items]);
+
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const segment = segmentRef.current;
+    if (!viewport || !segment || items.length === 0) return;
+
+    const sync = () => {
+      const viewportWidth = viewport.clientWidth;
+      const segmentWidth = segment.scrollWidth;
+      if (viewportWidth <= 0 || segmentWidth <= 0) return;
+
+      const widthPerTile = segmentWidth / Math.max(1, tiles);
+      // Fill at least ~1.25 viewports per half so the seam never shows empty amber.
+      const needed = Math.max(
+        promoMarqueeTiles(items.length),
+        Math.ceil((viewportWidth * 1.25) / Math.max(1, widthPerTile)),
+      );
+      if (needed > tiles) {
+        setTiles(needed);
+        return;
+      }
+
+      setDurationSec(Math.max(18, segmentWidth / CRAWL_PX_PER_SEC));
+    };
+
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(viewport);
+    observer.observe(segment);
+    return () => observer.disconnect();
+  }, [items, tiles, segmentItems.length]);
+
+  return (
+    <div ref={viewportRef} className="ebs-viewport min-w-0 flex-1 overflow-hidden py-1.5">
+      <div className="ebs-track" style={{ animationDuration: `${durationSec}s` }}>
+        <CrawlSegment items={segmentItems} segmentRef={segmentRef} />
+        <CrawlSegment items={segmentItems} decorative />
+      </div>
     </div>
   );
 }
@@ -120,9 +202,7 @@ export function PromoTicker({ channels }: Props) {
         <div className="display flex shrink-0 items-center bg-[#7a1c12] px-2 text-[10px] tracking-[0.2em] text-[#f6e7a8] sm:px-3 sm:text-[11px]">
           LIVE
         </div>
-        <div className="ebs-viewport min-w-0 flex-1 overflow-hidden py-1.5">
-          <CrawlTrack items={items} />
-        </div>
+        <CrawlTrack items={items} />
         <button
           type="button"
           data-testid="ebs-tone-toggle"

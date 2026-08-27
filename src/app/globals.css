@@ -78,15 +78,30 @@ body {
 }
 
 .ebs-track {
-  animation: ebsCrawl 40s linear infinite;
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation-name: ebsCrawl;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.ebs-segment {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2.5rem;
+  padding-inline: 1rem;
+  white-space: nowrap;
 }
 
 @keyframes ebsCrawl {
   from {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translateX(-50%);
+    /* Exactly one .ebs-segment — both halves are identical, including padding. */
+    transform: translate3d(-50%, 0, 0);
   }
 }
 

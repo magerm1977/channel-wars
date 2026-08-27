@@ -4,7 +4,7 @@ import {
   decayedCapturePriceCents,
 } from "./price-decay";
 import { FIRST_CLAIM_CENTS, nextCapturePriceCents } from "./pricing";
-import { formatPromoTickerLabel, livePromoItems } from "./promo-items";
+import { formatPromoTickerLabel, livePromoItems, promoMarqueeTiles, tilePromoItems } from "./promo-items";
 import type { PublicChannel } from "./types";
 
 describe("price decay", () => {
@@ -112,5 +112,13 @@ describe("promo items", () => {
   it("omits empty and frozen channels", () => {
     expect(livePromoItems([{ ...channel, owner: null }])).toHaveLength(0);
     expect(livePromoItems([{ ...channel, frozen: true }])).toHaveLength(0);
+  });
+
+  it("tiles a single entry enough times to fill a marquee half", () => {
+    expect(promoMarqueeTiles(1)).toBe(6);
+    expect(promoMarqueeTiles(3)).toBe(2);
+    expect(promoMarqueeTiles(6)).toBe(1);
+    expect(tilePromoItems(["a"], 3)).toEqual(["a", "a", "a"]);
+    expect(tilePromoItems(["a", "b"], 2)).toEqual(["a", "b", "a", "b"]);
   });
 });

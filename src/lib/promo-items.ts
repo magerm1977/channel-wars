@@ -36,3 +36,22 @@ export function formatPromoTickerLabel(item: PromoTickerItem): string {
   const dest = item.host ? item.host.replace(/^www\./i, "") : item.brand;
   return `CH${item.channelNumber}: ${item.identity} — ${dest}`;
 }
+
+/**
+ * How many times to tile the live list inside one marquee half so a single
+ * entry (or sparse set) doesn't leave a huge empty gap before the loop.
+ */
+export function promoMarqueeTiles(itemCount: number, minSlots = 6): number {
+  if (itemCount <= 0) return 0;
+  return Math.max(1, Math.ceil(minSlots / itemCount));
+}
+
+/** Tile items for one seamless marquee segment (call twice for the loop). */
+export function tilePromoItems<T>(items: T[], tiles: number): T[] {
+  if (items.length === 0 || tiles <= 0) return [];
+  const out: T[] = [];
+  for (let i = 0; i < tiles; i += 1) {
+    out.push(...items);
+  }
+  return out;
+}
