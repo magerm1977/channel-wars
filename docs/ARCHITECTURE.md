@@ -1,6 +1,6 @@
 # Architecture
 
-Channel Wars is a Next.js App Router app, **portable between Vercel and self-hosted Docker**. Spectators read a tiny cached public state payload. Money-changing writes are server-only and strongly consistent. There is no dependency on Vercel Edge, KV, queues, or cron.
+Channel Wars is a Next.js App Router app, **portable between Vercel and self-hosted Docker**. Spectators read a tiny cached public state payload. Money-changing writes are server-only and strongly consistent. There is no dependency on Vercel Edge, KV, or queues. Optional price decay runs lazily on public-state/checkout reads (no cron required).
 
 ```text
 Visitors
@@ -46,6 +46,9 @@ Demo mode (no Supabase) returns empty unclaimed channels. No fabricated activity
 5. `apply_capture` locks the channel row and updates only if version + price still match.
 6. Duplicate Stripe event IDs are ignored via `processed_stripe_events` after the payment attempt row is locked. A missing attempt does not consume the event ID.
 7. Conflicts mark the attempt `conflict_refund` and Stripe refunds because placement could not be delivered. Webhook retries keep using `cw_refund_{attemptId}` until `stripe_refund_id` is stored.
+8. After 30+ days without a successful capture, escalated `next_capture_price_cents` steps back down the fixed ladder (lazy on public-state/checkout). Floor stays $5. No pay-to-defend.
+
+Outbound `/go` and `/x` record occupancy visits and emit a Vercel Analytics `broadcaster_click` event. The live EBS ticker and Channel Guide link through those routes so clicks count.
 
 Original Broadcaster is `coalesce(original_broadcaster_id, buyer)` and never overwritten.
 

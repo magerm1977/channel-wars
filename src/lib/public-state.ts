@@ -19,6 +19,7 @@ import {
 } from "./public-cache";
 import { mapPublicChannels } from "./map-public-channels";
 import { mapPublicActivity } from "./network-activity";
+import { applyDuePriceDecays } from "./apply-price-decay";
 import {
   currentOccupancyVisitsByChannel,
   lifetimeVisitsByBroadcaster,
@@ -94,6 +95,14 @@ function hydrateRuntimeFromSettings(settings: Map<string, unknown>) {
 }
 
 export async function loadPublicState(): Promise<PublicState> {
+  if (!isDemoMode()) {
+    try {
+      await applyDuePriceDecays();
+    } catch (decayError) {
+      console.error("price decay skipped", decayError);
+    }
+  }
+
   const cached = freshPublicState();
   if (cached) return withMode(cached, cached.availability === "unavailable" ? "unavailable" : "live");
 

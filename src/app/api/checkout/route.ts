@@ -23,6 +23,7 @@ import {
   liveChannelMatchesAttempt,
   stripeAmountFromChannel,
 } from "@/lib/checkout-authority";
+import { applyDuePriceDecays } from "@/lib/apply-price-decay";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -82,6 +83,11 @@ export async function POST(request: Request) {
 
   const dest = parsedDestinations(payload);
   const supabase = getServiceClient();
+  try {
+    await applyDuePriceDecays();
+  } catch {
+    /* never block checkout on decay */
+  }
   const state = await loadPublicState();
   if (state.availability === "unavailable") {
     return NextResponse.json({ error: PURCHASES_PAUSED_MESSAGE }, { status: 503 });

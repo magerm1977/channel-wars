@@ -6,6 +6,8 @@ import { BroadcastScreen } from "./crt/BroadcastScreen";
 import { ChannelGrid } from "./ChannelGrid";
 import { CaptureSheet } from "./CaptureSheet";
 import { NetworkActivity } from "./NetworkActivity";
+import { PromoTicker } from "./PromoTicker";
+import { SiteNav } from "./SiteNav";
 import { CHANNEL_COUNT } from "@/lib/channel-identities";
 import { formatUsdFromCents } from "@/lib/pricing";
 import { formatVisitsSent } from "@/lib/visits-sent";
@@ -170,6 +172,7 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
 
   return (
     <div className="pb-16">
+      <PromoTicker channels={state.channels} />
       {state.availability !== "live" ? (
         <p className="bg-[#3a1c12] px-4 py-2 text-center text-xs text-amber-200">
           {state.availability === "unavailable"
@@ -190,6 +193,7 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
         <p className="mt-2 text-xs tracking-wide text-[#6b6458]">
           Control the most channels and your brand takes over the TV.
         </p>
+        <SiteNav active="dial" />
       </header>
 
       <div className="relative z-10 pb-4">

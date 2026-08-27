@@ -121,6 +121,8 @@ describe("development checkout guards", () => {
 
   it("allows Next.js inline hydration scripts in production CSP", () => {
     expect(PRODUCTION_CSP).toContain("script-src 'self' 'unsafe-inline'");
+    expect(PRODUCTION_CSP).toContain("https://va.vercel-scripts.com");
+    expect(PRODUCTION_CSP).toContain("https://vitals.vercel-insights.com");
     expect(PRODUCTION_CSP).toContain("media-src 'self'");
     expect(TV_STATIC_SOUND_SRC).toBe("/sounds/tv-static.mp3");
   });

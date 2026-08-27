@@ -4,7 +4,7 @@ import { appConfig, isDemoMode } from "@/lib/config";
 import { demoXRedirect } from "@/lib/dev-fixtures";
 import { loadPublicState } from "@/lib/public-state";
 import { getServiceClient } from "@/lib/supabase/admin";
-import { recordOutboundVisit } from "@/lib/analytics";
+import { trackBroadcasterClick } from "@/lib/broadcaster-click";
 import { xProfileUrl } from "@/lib/urls";
 
 export const runtime = "nodejs";
@@ -23,11 +23,11 @@ export async function GET(
       const owner = state.channels.find((channel) => channel.number === number)?.owner;
       const dest = demoXRedirect(owner?.xHandle);
       if (dest) {
-        try {
-          await recordOutboundVisit(number, "x");
-        } catch {
-          /* never block */
-        }
+        await trackBroadcasterClick({
+          channelNumber: number,
+          brand: owner?.name ?? `CH${number}`,
+          destination: "x",
+        });
         return NextResponse.redirect(dest, 302);
       }
       return NextResponse.redirect(new URL(`/channel/${number}`, appUrl));
@@ -44,17 +44,17 @@ export async function GET(
     }
     const { data: owner } = await supabase
       .from("broadcasters")
-      .select("x_handle, status")
+      .select("name, x_handle, status")
       .eq("id", channel.owner_broadcaster_id)
       .maybeSingle();
     if (!owner?.x_handle || owner.status !== "active") {
       return NextResponse.redirect(new URL(`/channel/${number}`, appUrl));
     }
-    try {
-      await recordOutboundVisit(number, "x");
-    } catch {
-      /* never block the outbound send */
-    }
+    await trackBroadcasterClick({
+      channelNumber: number,
+      brand: owner.name ?? `CH${number}`,
+      destination: "x",
+    });
     return NextResponse.redirect(xProfileUrl(owner.x_handle), 302);
   } catch {
     return NextResponse.redirect(new URL(`/channel/${number}`, appUrl));

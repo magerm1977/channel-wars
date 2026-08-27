@@ -73,7 +73,28 @@ body {
   }
 }
 
+.ebs-viewport {
+  mask-image: linear-gradient(90deg, transparent, #000 2%, #000 98%, transparent);
+}
+
+.ebs-track {
+  animation: ebsCrawl 40s linear infinite;
+}
+
+@keyframes ebsCrawl {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .ebs-track {
+    animation: none;
+  }
+
   *,
   *::before,
   *::after {
