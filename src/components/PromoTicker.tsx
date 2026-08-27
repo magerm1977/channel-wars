@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   formatPromoTickerLabel,
+  formatPromoTickerLabelCompact,
   livePromoItems,
   promoMarqueeTiles,
   tilePromoItems,
@@ -57,14 +58,14 @@ function playEbsToneOnce() {
 
 function PromoLink({
   item,
-  label,
   decorative,
 }: {
   item: PromoTickerItem;
-  label: string;
   decorative?: boolean;
 }) {
   const external = item.href.startsWith("/go/") || item.href.startsWith("/x/");
+  const full = formatPromoTickerLabel(item);
+  const compact = formatPromoTickerLabelCompact(item);
   return (
     <a
       href={item.href}
@@ -78,7 +79,8 @@ function PromoLink({
       <span aria-hidden className="text-[#7a1c12]">
         ◆
       </span>
-      {label}
+      <span className="sm:hidden">{compact}</span>
+      <span className="hidden sm:inline">{full}</span>
     </a>
   );
 }
@@ -98,7 +100,6 @@ function CrawlSegment({
         <PromoLink
           key={`${decorative ? "dup" : "live"}-${item.channelNumber}-${index}`}
           item={item}
-          label={formatPromoTickerLabel(item)}
           decorative={decorative}
         />
       ))}
@@ -143,6 +144,7 @@ function CrawlTrack({ items }: { items: PromoTickerItem[] }) {
     };
 
     sync();
+    if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(sync);
     observer.observe(viewport);
     observer.observe(segment);
@@ -209,9 +211,12 @@ export function PromoTicker({ channels }: Props) {
           aria-pressed={muted}
           aria-label={muted ? "Unmute promo alert tone" : "Mute promo alert tone"}
           onClick={toggleMute}
-          className="display shrink-0 border-l border-[#7a1c12]/40 px-2 text-[9px] tracking-widest text-[#3a2a10] hover:bg-[#f0b83a] sm:px-3 sm:text-[10px]"
+          className="display shrink-0 border-l border-[#7a1c12]/40 px-2 text-[12px] leading-none tracking-widest text-[#3a2a10] hover:bg-[#f0b83a] sm:px-3 sm:text-[10px]"
         >
-          {muted ? "TONE OFF" : "TONE"}
+          <span className="sm:hidden" aria-hidden>
+            {muted ? "🔇" : "♪"}
+          </span>
+          <span className="hidden sm:inline">{muted ? "TONE OFF" : "TONE"}</span>
         </button>
       </div>
     </div>

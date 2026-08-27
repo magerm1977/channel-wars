@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { PromoTicker } from "./PromoTicker";
 import { SiteNav } from "./SiteNav";
+import { CHANNEL_COUNT } from "@/lib/channel-identities";
 import { livePromoItems } from "@/lib/promo-items";
 import { formatVisitsSent } from "@/lib/visits-sent";
 import type { PublicState } from "@/lib/types";
@@ -11,6 +12,8 @@ import type { PublicState } from "@/lib/types";
 type Props = {
   initialState: PublicState;
 };
+
+const DARK_CHIP_LIMIT = 8;
 
 export function ChannelGuide({ initialState }: Props) {
   const [state, setState] = useState(initialState);
@@ -32,6 +35,15 @@ export function ChannelGuide({ initialState }: Props) {
     });
   }, [state.channels]);
 
+  const darkChannels = useMemo(
+    () => state.channels.filter((channel) => !channel.owner || channel.frozen),
+    [state.channels],
+  );
+  const liveCount = live.length;
+  const darkCount = CHANNEL_COUNT - liveCount;
+  const darkChips = darkChannels.slice(0, DARK_CHIP_LIMIT);
+  const darkMore = Math.max(0, darkCount - darkChips.length);
+
   return (
     <div className="pb-16">
       <PromoTicker channels={state.channels} />
@@ -42,13 +54,25 @@ export function ChannelGuide({ initialState }: Props) {
           Every live broadcaster in one list. Dial stays the main experience.
         </p>
         <SiteNav active="guide" />
+        <p
+          data-testid="guide-inventory"
+          className="display mt-5 text-xs tracking-[0.25em] text-[#5dff7a]"
+        >
+          {liveCount} LIVE · {darkCount} DARK · {CHANNEL_COUNT} TOTAL
+        </p>
       </header>
 
       <section className="mx-auto mt-6 max-w-2xl px-4">
         {live.length === 0 ? (
-          <p className="text-center text-sm text-[#8a8173]">
-            No channels on the air yet. Claim one from the dial.
-          </p>
+          <div className="text-center">
+            <p className="text-sm text-[#8a8173]">No channels on the air yet.</p>
+            <Link
+              href="/"
+              className="display mt-4 inline-block text-sm text-amber-300 underline-offset-4 hover:underline"
+            >
+              CLAIM ONE FROM THE DIAL
+            </Link>
+          </div>
         ) : (
           <ol className="space-y-3" data-testid="channel-guide-list">
             {live.map((item) => (
@@ -95,6 +119,33 @@ export function ChannelGuide({ initialState }: Props) {
             ))}
           </ol>
         )}
+
+        {darkCount > 0 ? (
+          <div className="mt-8 border-t border-[#2a241c] pt-6">
+            <p className="text-center text-sm text-[#8a8173]">
+              {darkCount} frequencies still dark. Claim one from the dial.
+            </p>
+            {darkChips.length > 0 ? (
+              <ul className="mt-4 flex flex-wrap justify-center gap-2">
+                {darkChips.map((channel) => (
+                  <li key={channel.number}>
+                    <Link
+                      href={`/channel/${channel.number}`}
+                      className="display inline-block border border-[#2a241c] bg-[#0c0a08] px-2 py-1 text-[10px] tracking-[0.15em] text-[#6b6458] hover:border-amber-500/40 hover:text-amber-200"
+                    >
+                      CH{channel.number} · {channel.identity}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {darkMore > 0 ? (
+              <p className="mt-3 text-center text-[11px] tracking-wide text-[#5a5348]">
+                +{darkMore} more on the dial
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </section>
     </div>
   );

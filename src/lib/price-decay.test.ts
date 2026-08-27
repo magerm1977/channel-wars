@@ -4,7 +4,7 @@ import {
   decayedCapturePriceCents,
 } from "./price-decay";
 import { FIRST_CLAIM_CENTS, nextCapturePriceCents } from "./pricing";
-import { formatPromoTickerLabel, livePromoItems, promoMarqueeTiles, tilePromoItems } from "./promo-items";
+import { formatPromoTickerLabel, formatPromoTickerLabelCompact, livePromoItems, promoMarqueeTiles, tilePromoItems } from "./promo-items";
 import type { PublicChannel } from "./types";
 
 describe("price decay", () => {
@@ -90,7 +90,7 @@ describe("promo items", () => {
       hasX: false,
       xHandle: null,
       logoUrl: null,
-      websiteHost: "coachframe.io",
+      websiteHost: "www.coachframe.io",
     },
     original: null,
     currentValueCents: 500,
@@ -107,6 +107,32 @@ describe("promo items", () => {
     expect(items).toHaveLength(1);
     expect(items[0].href).toBe("/go/47");
     expect(formatPromoTickerLabel(items[0])).toBe("CH47: THE AGENT — coachframe.io");
+    expect(formatPromoTickerLabelCompact(items[0])).toBe("CH47 · coachframe.io");
+  });
+
+  it("routes X-only owners through /x and falls back to /channel", () => {
+    const xOnly = {
+      ...channel,
+      owner: {
+        ...channel.owner!,
+        hasWebsite: false,
+        websiteHost: null,
+        hasX: true,
+        xHandle: "CoachFrame",
+      },
+    };
+    expect(livePromoItems([xOnly])[0].href).toBe("/x/47");
+    const neither = {
+      ...channel,
+      owner: {
+        ...channel.owner!,
+        hasWebsite: false,
+        websiteHost: null,
+        hasX: false,
+        xHandle: null,
+      },
+    };
+    expect(livePromoItems([neither])[0].href).toBe("/channel/47");
   });
 
   it("omits empty and frozen channels", () => {

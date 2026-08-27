@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { wrapChannelNumber, nextChannelNumber, previousChannelNumber, channelFromPathname } from "./channel-tune";
+import {
+  wrapChannelNumber,
+  nextChannelNumber,
+  previousChannelNumber,
+  channelFromPathname,
+  landingChannelNumber,
+} from "./channel-tune";
 import { validateClaimForm } from "./claim-form";
 import { getChannelIdentity } from "./channel-identities";
 import { formatUsdFromCents, FIRST_CLAIM_CENTS } from "./pricing";
@@ -12,7 +18,26 @@ import {
   devShowcaseEnabled,
 } from "./dev-fixtures";
 import { emptyPublicState } from "./empty-state";
+import { applyStandings } from "./standings";
 import { PRODUCTION_CSP, TV_STATIC_SOUND_SRC } from "./security-headers";
+import type { PublicBroadcaster, PublicState } from "./types";
+
+function occupy(
+  channel: PublicState["channels"][number],
+  owner: PublicBroadcaster,
+  valueCents: number,
+): PublicState["channels"][number] {
+  return {
+    ...channel,
+    owner,
+    original: { id: owner.id, slug: owner.slug, name: owner.name },
+    currentValueCents: valueCents,
+    nextCapturePriceCents: valueCents + 500,
+    captureCount: 1,
+    firstClaimedAt: "2026-01-01T00:00:00.000Z",
+    lastCapturedAt: "2026-01-01T00:00:00.000Z",
+  };
+}
 
 describe("channel surfing", () => {
   it("selects CH42", () => {
@@ -45,6 +70,79 @@ describe("channel surfing", () => {
   it("unclaimed claim price is $5", () => {
     expect(FIRST_CLAIM_CENTS).toBe(500);
     expect(formatUsdFromCents(FIRST_CLAIM_CENTS)).toBe("$5");
+  });
+});
+
+describe("landingChannelNumber", () => {
+  const brandA: PublicBroadcaster = {
+    id: "a",
+    slug: "a",
+    name: "Alpha",
+    tagline: null,
+    hasWebsite: true,
+    hasX: false,
+    xHandle: null,
+    logoUrl: null,
+    websiteHost: "alpha.test",
+  };
+  const brandB: PublicBroadcaster = {
+    id: "b",
+    slug: "b",
+    name: "Beta",
+    tagline: null,
+    hasWebsite: true,
+    hasX: false,
+    xHandle: null,
+    logoUrl: null,
+    websiteHost: "beta.test",
+  };
+
+  it("returns CH1 when every frequency is dark", () => {
+    expect(landingChannelNumber(emptyPublicState())).toBe(1);
+  });
+
+  it("returns the only occupied channel", () => {
+    const state = applyStandings({
+      ...emptyPublicState(),
+      channels: emptyPublicState().channels.map((channel) =>
+        channel.number === 47 ? occupy(channel, brandA, 500) : channel,
+      ),
+    });
+    expect(landingChannelNumber(state)).toBe(47);
+  });
+
+  it("prefers the leader's highest-value channel", () => {
+    const state = applyStandings({
+      ...emptyPublicState(),
+      channels: emptyPublicState().channels.map((channel) => {
+        if (channel.number === 10) return occupy(channel, brandA, 500);
+        if (channel.number === 20) return occupy(channel, brandA, 2500);
+        if (channel.number === 30) return occupy(channel, brandB, 9000);
+        return channel;
+      }),
+    });
+    // brandA has 2 channels → leader; CH20 is higher value than CH10
+    expect(state.leader?.broadcaster.id).toBe("a");
+    expect(landingChannelNumber(state)).toBe(20);
+  });
+
+  it("breaks leader ties with the lower channel number", () => {
+    const state = applyStandings({
+      ...emptyPublicState(),
+      channels: emptyPublicState().channels.map((channel) => {
+        if (channel.number === 5) return occupy(channel, brandA, 1500);
+        if (channel.number === 15) return occupy(channel, brandA, 1500);
+        return channel;
+      }),
+    });
+    expect(landingChannelNumber(state)).toBe(5);
+  });
+
+  it("lets an explicit query or path channel win over the landing pick", () => {
+    const state = buildDevNetwork(emptyPublicState());
+    expect(landingChannelNumber(state)).not.toBe(3);
+    expect(channelFromPathname("/", "?ch=3")).toBe(3);
+    expect(channelFromPathname("/channel/3")).toBe(3);
   });
 });
 

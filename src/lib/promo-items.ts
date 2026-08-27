@@ -37,6 +37,12 @@ export function formatPromoTickerLabel(item: PromoTickerItem): string {
   return `CH${item.channelNumber}: ${item.identity} — ${dest}`;
 }
 
+/** Narrow crawl label — channel + destination only. */
+export function formatPromoTickerLabelCompact(item: PromoTickerItem): string {
+  const dest = item.host ? item.host.replace(/^www\./i, "") : item.brand;
+  return `CH${item.channelNumber} · ${dest}`;
+}
+
 /**
  * How many times to tile the live list inside one marquee half so a single
  * entry (or sparse set) doesn't leave a huge empty gap before the loop.

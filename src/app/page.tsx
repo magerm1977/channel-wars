@@ -1,5 +1,6 @@
 import { ChannelWarsApp } from "@/components/ChannelWarsApp";
 import { parseChannelNumber } from "@/lib/channel-identities";
+import { landingChannelNumber } from "@/lib/channel-tune";
 import { loadPublicState } from "@/lib/public-state";
 
 export const revalidate = 10;
@@ -11,6 +12,7 @@ export default async function Home({
 }) {
   const params = await searchParams;
   const state = await loadPublicState();
-  const initial = parseChannelNumber(params.ch ?? "1") ?? 1;
+  const fromQuery = parseChannelNumber(params.ch ?? "");
+  const initial = fromQuery ?? landingChannelNumber(state);
   return <ChannelWarsApp initialState={state} initialChannel={initial} />;
 }

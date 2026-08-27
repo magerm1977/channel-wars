@@ -208,6 +208,28 @@ describe("Channel Wars interactions", () => {
     expect(screen.getByTestId("crt-identity").textContent).toContain("THE ANSWER");
   });
 
+  it("keeps / as the pathname when rendering a live landing channel", async () => {
+    window.history.pushState({}, "", "/");
+    const showcase = buildDevNetwork(emptyPublicState(), "default");
+    const landing = showcase.channels.find((channel) => channel.owner)?.number ?? 42;
+    render(<ChannelWarsApp initialState={showcase} initialChannel={landing} />);
+    expect(window.location.pathname).toBe("/");
+    expect(screen.getByTestId("crt-channel").textContent).toContain(`CH ${landing}`);
+    await waitFor(() => {
+      expect(window.location.pathname).toBe("/");
+    });
+  });
+
+  it("rewrites to /channel/N only after the viewer tunes", async () => {
+    const user = userEvent.setup();
+    window.history.pushState({}, "", "/");
+    const showcase = buildDevNetwork(emptyPublicState(), "default");
+    render(<ChannelWarsApp initialState={showcase} initialChannel={42} />);
+    expect(window.location.pathname).toBe("/");
+    await user.click(screen.getByTestId("dial-1"));
+    expect(window.location.pathname).toBe("/channel/1");
+  });
+
   it("shows occupied CRT ads and network leader on the TV badge", () => {
     const showcase = buildDevNetwork(emptyPublicState(), "default");
     render(<ChannelWarsApp initialState={showcase} initialChannel={42} />);

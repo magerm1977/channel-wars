@@ -12,7 +12,7 @@ import { CHANNEL_COUNT } from "@/lib/channel-identities";
 import { formatUsdFromCents } from "@/lib/pricing";
 import { formatVisitsSent } from "@/lib/visits-sent";
 import { shareTextForChannel, xIntentUrl } from "@/lib/share";
-import { wrapChannelNumber, channelFromPathname } from "@/lib/channel-tune";
+import { wrapChannelNumber, channelFromPathname, landingChannelNumber } from "@/lib/channel-tune";
 import { CHECKOUT_UNAVAILABLE_MESSAGE, buildDevNetwork } from "@/lib/dev-fixtures";
 import { TV_STATIC_SOUND_SRC } from "@/lib/security-headers";
 import { TUNE_STATIC_MS, UNCLAIMED_STATIC_VOLUME, shouldPlayStatic } from "@/lib/tv-static";
@@ -44,6 +44,8 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
   const [soundEnabled, setSoundEnabled] = useState(false);
   const tuneGeneration = useRef(0);
   const staticAudioRef = useRef<HTMLAudioElement | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   const channel = useMemo(
     () => state.channels.find((item) => item.number === channelNumber) ?? state.channels[0],
@@ -58,7 +60,11 @@ export function ChannelWarsApp({ initialState, initialChannel }: Props) {
   useEffect(() => {
     const onPop = () => {
       const fromUrl = channelFromPathname(window.location.pathname, window.location.search);
-      setChannelNumber(fromUrl ?? 1);
+      if (fromUrl) {
+        setChannelNumber(fromUrl);
+        return;
+      }
+      setChannelNumber(landingChannelNumber(stateRef.current));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
